@@ -566,7 +566,7 @@ paths:
     get:
       tags: [Tasks - Mobile]
       summary: Pobranie listy zadań pacjenta
-      description: Zwraca aktywne zadania w formacie opakowanym `{ "tasks": [...] }`.
+      description: Zwraca aktywne zadania w formacie opakowanym `{ "tasks" [...] }`.
       responses:
         '200':
           description: Lista zadań.
@@ -914,7 +914,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Token JWT przekazywany w nagłówku `Authorization: Bearer <token>`.
+      description: Token JWT przekazywany w nagłówku `Authorization - Bearer <token>`.
     cookieAuth:
       type: apiKey
       in: cookie
