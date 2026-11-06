@@ -11,7 +11,6 @@ import thelpy.thelpy_backend.repository.*;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Optional;
-import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,7 +31,7 @@ class ThelpyBackendApplicationTests {
     private StressMomentRepository stressMomentRepository;
 
     @Autowired
-    private HomeworkTaskRepository homeworkTaskRepository;
+    private TaskRepository taskRepository;
 
     @Test
     void contextLoads() {
@@ -86,8 +85,8 @@ class ThelpyBackendApplicationTests {
         moment = stressMomentRepository.saveAndFlush(moment);
         assertNotNull(moment.getId());
 
-        // 5. HomeworkTask
-        HomeworkTask task = HomeworkTask.builder()
+        // 5. Task
+        Task task = Task.builder()
                 .patientId(patient.getId())
                 .title("Oddech 4-7-8")
                 .kind(TaskKind.RECURRING)
@@ -96,7 +95,7 @@ class ThelpyBackendApplicationTests {
                 .active(true)
                 .agreedOn(LocalDate.of(2026, 3, 1))
                 .build();
-        task = homeworkTaskRepository.saveAndFlush(task);
+        task = taskRepository.saveAndFlush(task);
         assertNotNull(task.getId());
 
         // Query verification
@@ -107,6 +106,6 @@ class ThelpyBackendApplicationTests {
         assertEquals(1, patientRepository.findByTherapistId(therapist.getId()).size());
         assertEquals(1, therapySessionRepository.findByPatientIdOrderByStartsAtAsc(patient.getId()).size());
         assertEquals(1, stressMomentRepository.findByPatientIdAndWeekStart(patient.getId(), LocalDate.of(2026, 3, 2)).size());
-        assertEquals(1, homeworkTaskRepository.findByPatientIdAndActive(patient.getId(), true).size());
+        assertEquals(1, taskRepository.findByPatientIdAndActive(patient.getId(), true).size());
     }
 }

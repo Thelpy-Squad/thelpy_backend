@@ -37,7 +37,7 @@ public class PatientConfig {
 
     @Builder.Default
     @Column(nullable = false)
-    private Boolean widgetHomework = true;
+    private Boolean widgetTasks = true;
 
     @Builder.Default
     @Column(nullable = false)

@@ -16,7 +16,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class HomeworkTask {
+public class Task {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

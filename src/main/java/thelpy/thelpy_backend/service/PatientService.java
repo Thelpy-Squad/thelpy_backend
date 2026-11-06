@@ -36,8 +36,8 @@ public class PatientService {
     private final PatientConfigRepository patientConfigRepository;
     private final NoteSectionRepository noteSectionRepository;
     private final PatientEmotionRepository patientEmotionRepository;
-    private final HomeworkCompletionRepository homeworkCompletionRepository;
-    private final HomeworkTaskRepository homeworkTaskRepository;
+    private final TaskCompletionRepository taskCompletionRepository;
+    private final TaskRepository taskRepository;
     private final StressMomentRepository stressMomentRepository;
     private final TherapySessionRepository therapySessionRepository;
     private final TherapySessionSeriesRepository therapySessionSeriesRepository;
@@ -142,8 +142,8 @@ public class PatientService {
         patientConfigRepository.deleteByPatientId(patientId);
         noteSectionRepository.deleteByPatientId(patientId);
         patientEmotionRepository.deleteByPatientId(patientId);
-        homeworkCompletionRepository.deleteByPatientId(patientId);
-        homeworkTaskRepository.deleteByPatientId(patientId);
+        taskCompletionRepository.deleteByPatientId(patientId);
+        taskRepository.deleteByPatientId(patientId);
         stressMomentRepository.deleteByPatientId(patientId);
         therapySessionRepository.deleteByPatientId(patientId);
         therapySessionSeriesRepository.deleteByPatientId(patientId);
@@ -158,7 +158,7 @@ public class PatientService {
                     .version(1)
                     .widgetMoments(true)
                     .widgetWellbeingRating(true)
-                    .widgetHomework(true)
+                    .widgetTasks(true)
                     .widgetNotes(true)
                     .learningPeriodDays(14)
                     .dailyPromptLimit(3)

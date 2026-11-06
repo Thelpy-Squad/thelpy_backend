@@ -86,7 +86,7 @@ class ConfigControllerTest {
                 .andExpect(jsonPath("$.version", is(1)))
                 .andExpect(jsonPath("$.alias", is("P-88")))
                 .andExpect(jsonPath("$.widgetMoments", is(true)))
-                .andExpect(jsonPath("$.widgetHomework", is(true)));
+                .andExpect(jsonPath("$.widgetTasks", is(true)));
 
         // 2. Note Sections
         mockMvc.perform(get("/patient/config/notes")
@@ -102,8 +102,8 @@ class ConfigControllerTest {
                 .andExpect(jsonPath("$", hasSize(6)))
                 .andExpect(jsonPath("$[0].key", is("calm")));
 
-        // 4. Homework Config
-        mockMvc.perform(get("/patient/config/homework")
+        // 4. Tasks Config
+        mockMvc.perform(get("/patient/config/tasks")
                         .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tasks", hasSize(0)));
@@ -147,7 +147,7 @@ class ConfigControllerTest {
                 .andExpect(jsonPath("$", hasSize(1)))
                 .andExpect(jsonPath("$[0].key", is("goals")));
 
-        // 3. Create homework task definition
+        // 3. Create task definition
         CreateTaskDto taskDto = CreateTaskDto.builder()
                 .title("Wieczorne ćwiczenie oddechu")
                 .kind(TaskKind.RECURRING)
@@ -155,7 +155,7 @@ class ConfigControllerTest {
                 .reminderTime("21:30")
                 .build();
 
-        String createdTaskStr = mockMvc.perform(post("/patients/" + patient.getId() + "/config/homework")
+        String createdTaskStr = mockMvc.perform(post("/patients/" + patient.getId() + "/config/tasks")
                         .header("Authorization", "Bearer " + therapistToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(taskDto)))
@@ -166,8 +166,8 @@ class ConfigControllerTest {
         var createdTaskNode = objectMapper.readTree(createdTaskStr);
         String taskId = createdTaskNode.get("id").asText();
 
-        // 4. Archive homework task
-        mockMvc.perform(patch("/patients/" + patient.getId() + "/config/homework/" + taskId + "/archive?active=false")
+        // 4. Archive task
+        mockMvc.perform(patch("/patients/" + patient.getId() + "/config/tasks/" + taskId + "/archive?active=false")
                         .header("Authorization", "Bearer " + therapistToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active", is(false)));

@@ -1,4 +1,4 @@
-package thelpy.thelpy_backend.dto.homework;
+package thelpy.thelpy_backend.dto.task;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -19,6 +19,6 @@ public class TaskCompletionDto {
     @NotNull
     private LocalDate completionDate;
 
-    private String note;
     private Instant completedAt;
+    private String note;
 }

@@ -1,15 +1,15 @@
 package thelpy.thelpy_backend.mapper;
 
 import org.springframework.stereotype.Component;
-import thelpy.thelpy_backend.dto.homework.TaskCompletionDto;
-import thelpy.thelpy_backend.entity.HomeworkCompletion;
+import thelpy.thelpy_backend.dto.task.TaskCompletionDto;
+import thelpy.thelpy_backend.entity.TaskCompletion;
 
 import java.util.UUID;
 
 @Component
-public class HomeworkMapper {
+public class TaskMapper {
 
-    public TaskCompletionDto toCompletionDto(HomeworkCompletion entity) {
+    public TaskCompletionDto toCompletionDto(TaskCompletion entity) {
         if (entity == null) return null;
         return TaskCompletionDto.builder()
                 .id(entity.getId())
@@ -21,9 +21,9 @@ public class HomeworkMapper {
                 .build();
     }
 
-    public HomeworkCompletion toCompletionEntity(UUID taskId, UUID patientId, TaskCompletionDto dto) {
+    public TaskCompletion toCompletionEntity(UUID taskId, UUID patientId, TaskCompletionDto dto) {
         if (dto == null) return null;
-        return HomeworkCompletion.builder()
+        return TaskCompletion.builder()
                 .id(dto.getId() != null ? dto.getId() : UUID.randomUUID())
                 .taskId(taskId)
                 .patientId(patientId)

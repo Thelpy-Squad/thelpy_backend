@@ -8,12 +8,12 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import thelpy.thelpy_backend.dto.config.TaskDefinitionDto;
-import thelpy.thelpy_backend.dto.homework.TaskCompletionDto;
-import thelpy.thelpy_backend.dto.homework.TaskListDto;
-import thelpy.thelpy_backend.dto.homework.WeeklyTaskProgressDto;
+import thelpy.thelpy_backend.dto.task.TaskCompletionDto;
+import thelpy.thelpy_backend.dto.task.TaskListDto;
+import thelpy.thelpy_backend.dto.task.WeeklyTaskProgressDto;
 import thelpy.thelpy_backend.security.UserPrincipal;
 import thelpy.thelpy_backend.service.ConfigService;
-import thelpy.thelpy_backend.service.HomeworkService;
+import thelpy.thelpy_backend.service.TasksService;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -21,9 +21,9 @@ import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
-public class HomeworkController {
+public class TasksController {
 
-    private final HomeworkService homeworkService;
+    private final TasksService tasksService;
     private final ConfigService configService;
 
     // =========================================================================
@@ -42,7 +42,7 @@ public class HomeworkController {
             @Valid @RequestBody TaskCompletionDto dto,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
-        TaskCompletionDto result = homeworkService.completeTask(taskId, principal.getId(), dto);
+        TaskCompletionDto result = tasksService.completeTask(taskId, principal.getId(), dto);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
@@ -50,24 +50,24 @@ public class HomeworkController {
     // 2. Web (Therapist) Endpoints - Analytics & History
     // =========================================================================
 
-    @GetMapping("/patients/{id}/homework/progress")
+    @GetMapping("/patients/{id}/tasks/progress")
     public ResponseEntity<WeeklyTaskProgressDto> getWeeklyProgress(
             @PathVariable UUID id,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
     ) {
-        WeeklyTaskProgressDto progress = homeworkService.calculateWeeklyProgress(id, from, to);
+        WeeklyTaskProgressDto progress = tasksService.calculateWeeklyProgress(id, from, to);
         return ResponseEntity.ok(progress);
     }
 
-    @GetMapping("/patients/{id}/homework/{taskId}/completions")
+    @GetMapping("/patients/{id}/tasks/{taskId}/completions")
     public ResponseEntity<List<TaskCompletionDto>> getTaskCompletionsHistory(
             @PathVariable UUID id,
             @PathVariable UUID taskId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to
     ) {
-        List<TaskCompletionDto> history = homeworkService.getTaskCompletionsHistory(taskId, from, to);
+        List<TaskCompletionDto> history = tasksService.getTaskCompletionsHistory(taskId, from, to);
         return ResponseEntity.ok(history);
     }
 }

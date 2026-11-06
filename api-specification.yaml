@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Thelpy Unified Backend API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     Pełna specyfikacja interfejsu REST API systemu **Thelpy**.
     Obsługuje komunikację z:
@@ -15,7 +15,8 @@ info:
     - Bezpieczeństwo:
       - **Aplikacja mobilna**: `Authorization: Bearer <accessToken>` w nagłówku HTTP.
       - **Aplikacja webowa**: Ciasteczko HttpOnly `thelpy_session` lub nagłówek `Authorization: Bearer <token>`.
-    - Modularna konfiguracja (`/config`, `/config/notes`, `/config/emotions`, `/config/homework`) ze wsparciem wersji (`version`) oraz trybu zgodności wstecznej (`?legacy=true`).
+    - Modularna konfiguracja (`/config`, `/config/notes`, `/config/emotions`, `/config/tasks`) ze wsparciem wersji (`version`) oraz trybu zgodności wstecznej (`?legacy=true`).
+    - Nomenklatura zadań: pojęcie zadań terapeutycznych ujednolicono pod nazwą **Task / Tasks** (wyeliminowano termin homework w API i ścieżkach).
     - Poszanowanie prywatności: poufne notatki i szczegółowe opisy sytuacji stresowych pozostają lokalnie na urządzeniu pacjenta; serwer przetwarza wyłącznie zagregowane statystyki (koszyki zliczeń).
 
 servers:
@@ -347,19 +348,17 @@ paths:
                 items:
                   $ref: '#/components/schemas/PatientEmotion'
 
-  /patient/config/homework:
+  /patient/config/tasks:
     get:
       tags: [Config - Mobile]
-      summary: Pobranie definicji zadań domowych pacjenta
+      summary: Pobranie definicji zadań terapeutycznych pacjenta
       responses:
         '200':
-          description: Lista zadań domowych.
+          description: Lista zadań pacjenta opakowana w obiekt tasks.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/TaskDefinition'
+                $ref: '#/components/schemas/TaskListResponse'
 
   /patients/{id}/config:
     get:
@@ -466,12 +465,18 @@ paths:
                 items:
                   $ref: '#/components/schemas/PatientEmotion'
 
-  /patients/{id}/config/homework:
+  /patients/{id}/config/tasks:
     get:
       tags: [Config - Therapist]
-      summary: Pobranie definicji zadań domowych pacjenta
+      summary: Pobranie definicji zadań pacjenta
       parameters:
         - $ref: '#/components/parameters/PatientIdParam'
+        - name: activeOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Filtruj tylko aktywne zadania
       responses:
         '200':
           content:
@@ -480,11 +485,9 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/TaskDefinition'
-
-  /patients/{id}/config/homework/tasks:
     post:
       tags: [Config - Therapist]
-      summary: Utworzenie nowego zadania domowego dla pacjenta
+      summary: Utworzenie nowego zadania dla pacjenta
       description: Dodaje zadanie i inkrementuje wersję konfiguracji.
       parameters:
         - $ref: '#/components/parameters/PatientIdParam'
@@ -502,11 +505,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/TaskDefinition'
 
-  /patients/{id}/config/homework/tasks/{taskId}:
-    delete:
+  /patients/{id}/config/tasks/{taskId}:
+    put:
       tags: [Config - Therapist]
-      summary: Archiwizacja zadania domowego
-      description: Oznacza zadanie jako nieaktywne (`archivedAt`), zachowując historię ukończeń. Inkrementuje wersję konfiguracji.
+      summary: Aktualizacja definicji zadania
+      description: Modyfikuje parametry zadania (tytuł, opis, dni, przypomnienia) i inkrementuje wersję konfiguracji.
       parameters:
         - $ref: '#/components/parameters/PatientIdParam'
         - name: taskId
@@ -515,18 +518,55 @@ paths:
           schema:
             type: string
             format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
       responses:
-        '204':
-          description: Zadanie zarchiwizowane.
+        '200':
+          description: Zadanie zaktualizowane.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDefinition'
+
+  /patients/{id}/config/tasks/{taskId}/archive:
+    patch:
+      tags: [Config - Therapist]
+      summary: Archiwizacja lub przywrócenie zadania
+      description: Zmienia flagę `active` zadania (np. `active=false` archiwizuje zadanie). Inkrementuje wersję konfiguracji.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Stan aktywności zadania zmieniony.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDefinition'
 
   # ============================================================================
-  # 4. HOMEWORK PROGRESS & COMPLETIONS
+  # 4. TASKS PROGRESS & COMPLETIONS
   # ============================================================================
   /patient/tasks:
     get:
-      tags: [Homework - Mobile]
+      tags: [Tasks - Mobile]
       summary: Pobranie listy zadań pacjenta
-      description: Zwraca aktywne zadania w formacie opakowanym '{ "tasks" - [...] }'.
+      description: Zwraca aktywne zadania w formacie opakowanym `{ "tasks": [...] }`.
       responses:
         '200':
           description: Lista zadań.
@@ -537,9 +577,9 @@ paths:
 
   /patient/tasks/{taskId}/completions:
     post:
-      tags: [Homework - Mobile]
+      tags: [Tasks - Mobile]
       summary: Zarejestrowanie lub aktualizacja wykonania zadania
-      description: Operacja idempotentna per dzień (UPSERT na parze `taskId + date`).
+      description: Operacja idempotentna per dzień (UPSERT na parze `taskId + date` lub unikalne `id`).
       parameters:
         - name: taskId
           in: path
@@ -552,40 +592,47 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TaskCompletionRequest'
+              $ref: '#/components/schemas/TaskCompletion'
       responses:
-        '200':
+        '201':
           description: Stan ukończenia zapisany.
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/TaskCompletion'
 
-  /patients/{id}/homework/progress:
+  /patients/{id}/tasks/progress:
     get:
-      tags: [Homework - Therapist]
-      summary: Tygodniowe statystyki wykonania zadań domowych
+      tags: [Tasks - Therapist]
+      summary: Tygodniowe statystyki wykonania zadań
       parameters:
         - $ref: '#/components/parameters/PatientIdParam'
-        - name: weekStart
+        - name: from
           in: query
           required: false
           schema:
             type: string
             format: date
-          description: Poniedziałek analizowanego tygodnia (domyślnie bieżący).
+          description: Początek okresu (domyślnie 6 dni wstecz).
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Koniec okresu (domyślnie dzisiaj).
       responses:
         '200':
-          description: Podsumowanie wykonania zadań w zadanym tygodniu.
+          description: Podsumowanie wykonania zadań w zadanym okresie.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HomeworkProgress'
+                $ref: '#/components/schemas/WeeklyTaskProgress'
 
-  /patients/{id}/homework/{taskId}/completions:
+  /patients/{id}/tasks/{taskId}/completions:
     get:
-      tags: [Homework - Therapist]
-      summary: Historia ukończeń konkretnego zadania domowego
+      tags: [Tasks - Therapist]
+      summary: Historia ukończeń konkretnego zadania
       parameters:
         - $ref: '#/components/parameters/PatientIdParam'
         - name: taskId
@@ -608,7 +655,7 @@ paths:
             format: date
       responses:
         '200':
-          description: Lista zarejestrowanych ukończeń.
+          description: Lista zarejestrowanych ukończeń zadania.
           content:
             application/json:
               schema:
@@ -867,7 +914,7 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Token JWT przekazywany w nagłówku `Authorization - Bearer <token>`.
+      description: Token JWT przekazywany w nagłówku `Authorization: Bearer <token>`.
     cookieAuth:
       type: apiKey
       in: cookie
@@ -1091,7 +1138,7 @@ components:
         notesCount:
           type: integer
           example: 0
-        homeworkTasksCount:
+        tasksCount:
           type: integer
           example: 3
         stressMomentsCount:
@@ -1129,7 +1176,7 @@ components:
     # --- Config DTOs ---
     GeneralConfig:
       type: object
-      required: [patientId, version, breathingWidget, crisisContactWidget, notesWidget, homeworkWidget, emotionsWidget]
+      required: [patientId, version]
       properties:
         patientId:
           type: string
@@ -1138,60 +1185,85 @@ components:
           type: integer
           description: Wersja konfiguracji (inkrementowana przy dowolnej zmianie podzasobów)
           example: 3
-        breathingWidget:
-          type: boolean
-          example: true
-        crisisContactWidget:
-          type: boolean
-          example: true
-        notesWidget:
-          type: boolean
-          example: true
-        homeworkWidget:
-          type: boolean
-          example: true
-        emotionsWidget:
-          type: boolean
-          example: true
-        updatedAt:
+        alias:
           type: string
-          format: date-time
-          nullable: true
+        therapyStatus:
+          type: string
+          enum: [PENDING, ACTIVE, ENDED]
+        therapistDisplayName:
+          type: string
+        widgetMoments:
+          type: boolean
+          example: true
+        widgetWellbeingRating:
+          type: boolean
+          example: true
+        widgetTasks:
+          type: boolean
+          description: Flaga widgetu zadań (Tasks) na pulpicie pacjenta
+          example: true
+        widgetNotes:
+          type: boolean
+          example: true
+        learningPeriodDays:
+          type: integer
+          example: 7
+        dailyPromptLimit:
+          type: integer
+          example: 3
+        quietHoursStart:
+          type: string
+          example: '22:00'
+        quietHoursEnd:
+          type: string
+          example: '07:00'
 
     UpdateGeneralConfigRequest:
       type: object
       properties:
-        breathingWidget:
+        widgetMoments:
           type: boolean
-        crisisContactWidget:
+        widgetWellbeingRating:
           type: boolean
-        notesWidget:
+        widgetTasks:
           type: boolean
-        homeworkWidget:
+        widgetNotes:
           type: boolean
-        emotionsWidget:
-          type: boolean
+        learningPeriodDays:
+          type: integer
+        dailyPromptLimit:
+          type: integer
+        quietHoursStart:
+          type: string
+        quietHoursEnd:
+          type: string
 
     NoteSection:
       type: object
-      required: [id, name, prompt]
+      required: [key, title]
       properties:
         id:
           type: string
           format: uuid
-        name:
+        key:
+          type: string
+          example: facts
+        title:
           type: string
           example: Sytuacja i fakty
         prompt:
           type: string
           example: Co dokładnie się wydarzyło? Kto brał udział?
-        orderIndex:
+        sortOrder:
           type: integer
           example: 0
+        custom:
+          type: boolean
+          example: false
 
     PatientEmotion:
       type: object
-      required: [id, key, label, valence]
+      required: [key, label, valence]
       properties:
         id:
           type: string
@@ -1224,17 +1296,31 @@ components:
           type: string
           nullable: true
           example: Zapisz każdą myśl podważającą Twoje poczucie sprawczości
+        icon:
+          type: string
+          nullable: true
+          example: edit_note
         kind:
           type: string
-          enum: [DAILY, WEEKLY, AS_NEEDED]
-          example: DAILY
-        recurrenceRule:
+          enum: [ONCE, RECURRING]
+          example: RECURRING
+        daysOfWeek:
+          type: array
+          items:
+            type: string
+            enum: [MON, TUE, WED, THU, FRI, SAT, SUN]
+          example: [MON, WED, FRI]
+        dueDate:
           type: string
+          format: date
           nullable: true
-        archivedAt:
+        reminderTime:
           type: string
-          format: date-time
+          example: '20:00'
           nullable: true
+        active:
+          type: boolean
+          example: true
 
     CreateTaskRequest:
       type: object
@@ -1246,13 +1332,54 @@ components:
         description:
           type: string
           nullable: true
-        kind:
-          type: string
-          enum: [DAILY, WEEKLY, AS_NEEDED]
-          example: DAILY
-        recurrenceRule:
+        icon:
           type: string
           nullable: true
+        kind:
+          type: string
+          enum: [ONCE, RECURRING]
+          example: RECURRING
+        daysOfWeek:
+          type: array
+          items:
+            type: string
+          example: [MON, WED, FRI]
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        reminderTime:
+          type: string
+          example: '21:00'
+          nullable: true
+
+    UpdateTaskRequest:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        icon:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum: [ONCE, RECURRING]
+        daysOfWeek:
+          type: array
+          items:
+            type: string
+        dueDate:
+          type: string
+          format: date
+          nullable: true
+        reminderTime:
+          type: string
+          nullable: true
+        active:
+          type: boolean
 
     # --- Legacy Aggregate Mobile Config ---
     MobilePatientConfig:
@@ -1263,18 +1390,15 @@ components:
           type: integer
           example: 3
         widgets:
-          type: object
-          properties:
-            breathing:
-              type: boolean
-            crisisContact:
-              type: boolean
-            notes:
-              type: boolean
-            homework:
-              type: boolean
-            emotions:
-              type: boolean
+          type: array
+          items:
+            type: object
+            properties:
+              type:
+                type: string
+                enum: [BREATHING, CRISIS_CONTACT, NOTES, HOMEWORK, EMOTIONS]
+              enabled:
+                type: boolean
         notes:
           type: object
           properties:
@@ -1297,7 +1421,7 @@ components:
               items:
                 $ref: '#/components/schemas/PatientEmotion'
 
-    # --- Homework DTOs ---
+    # --- Task DTOs ---
     TaskListResponse:
       type: object
       required: [tasks]
@@ -1307,25 +1431,9 @@ components:
           items:
             $ref: '#/components/schemas/TaskDefinition'
 
-    TaskCompletionRequest:
-      type: object
-      required: [date, completed]
-      properties:
-        date:
-          type: string
-          format: date
-          example: '2026-11-06'
-        completed:
-          type: boolean
-          example: true
-        notes:
-          type: string
-          nullable: true
-          example: Wykonane wieczorem
-
     TaskCompletion:
       type: object
-      required: [id, taskId, date, completed]
+      required: [completionDate]
       properties:
         id:
           type: string
@@ -1333,54 +1441,86 @@ components:
         taskId:
           type: string
           format: uuid
-        date:
+        patientId:
+          type: string
+          format: uuid
+        completionDate:
           type: string
           format: date
-        completed:
-          type: boolean
+          example: '2026-11-06'
         completedAt:
           type: string
           format: date-time
           nullable: true
-        notes:
+        note:
           type: string
           nullable: true
+          example: Wykonane wieczorem
 
-    HomeworkProgress:
+    WeeklyTaskProgress:
       type: object
-      required: [patientId, weekStart, weeklyCompletionRate, completedCount, totalScheduledCount, dayProgress]
+      required: [patientId, from, to, totalTasks, completedTasks, overallProgressPercent, items]
       properties:
         patientId:
           type: string
           format: uuid
-        weekStart:
+        from:
           type: string
           format: date
-        weeklyCompletionRate:
+        to:
+          type: string
+          format: date
+        totalTasks:
+          type: integer
+          example: 3
+        completedTasks:
+          type: integer
+          example: 2
+        overallProgressPercent:
           type: number
           format: double
-          example: 85.5
-        completedCount:
-          type: integer
-          example: 6
-        totalScheduledCount:
-          type: integer
-          example: 7
-        dayProgress:
+          example: 66.7
+        items:
           type: array
           items:
-            type: object
-            properties:
-              date:
-                type: string
-                format: date
-              dayOfWeek:
-                type: string
-                example: MONDAY
-              completedTasksCount:
-                type: integer
-              totalTasksCount:
-                type: integer
+            $ref: '#/components/schemas/TaskProgressItem'
+
+    TaskProgressItem:
+      type: object
+      required: [taskId, title, kind, requiredCount, completedCount, progressPercent]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Codzienny spacer 15 min
+        kind:
+          type: string
+          enum: [ONCE, RECURRING]
+        icon:
+          type: string
+          nullable: true
+        requiredCount:
+          type: integer
+          example: 3
+        completedCount:
+          type: integer
+          example: 2
+        progressPercent:
+          type: number
+          format: double
+          example: 66.7
+        daysOfWeek:
+          type: array
+          items:
+            type: string
+          example: [MON, WED, FRI]
+        completionDates:
+          type: array
+          items:
+            type: string
+            format: date
 
     # --- Stress DTOs ---
     MomentBucket:

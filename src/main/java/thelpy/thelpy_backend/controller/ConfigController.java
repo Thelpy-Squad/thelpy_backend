@@ -7,7 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import thelpy.thelpy_backend.dto.config.*;
-import thelpy.thelpy_backend.dto.homework.TaskListDto;
+import thelpy.thelpy_backend.dto.task.TaskListDto;
 import thelpy.thelpy_backend.security.UserPrincipal;
 import thelpy.thelpy_backend.service.ConfigService;
 
@@ -49,8 +49,8 @@ public class ConfigController {
         return ResponseEntity.ok(configService.getPatientEmotions(principal.getId()));
     }
 
-    @GetMapping("/patient/config/homework")
-    public ResponseEntity<TaskListDto> getPatientHomeworkConfig(
+    @GetMapping("/patient/config/tasks")
+    public ResponseEntity<TaskListDto> getPatientTasksConfig(
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         List<TaskDefinitionDto> tasks = configService.getTaskDefinitions(principal.getId(), null);
@@ -106,9 +106,9 @@ public class ConfigController {
         return ResponseEntity.ok(configService.updatePatientEmotions(id, emotions));
     }
 
-    // --- Homework Task Definitions ---
+    // --- Task Definitions ---
 
-    @GetMapping("/patients/{id}/config/homework")
+    @GetMapping("/patients/{id}/config/tasks")
     public ResponseEntity<List<TaskDefinitionDto>> getTaskDefinitions(
             @PathVariable UUID id,
             @RequestParam(required = false) Boolean activeOnly
@@ -116,7 +116,7 @@ public class ConfigController {
         return ResponseEntity.ok(configService.getTaskDefinitions(id, activeOnly));
     }
 
-    @PostMapping("/patients/{id}/config/homework")
+    @PostMapping("/patients/{id}/config/tasks")
     public ResponseEntity<TaskDefinitionDto> createTask(
             @PathVariable UUID id,
             @Valid @RequestBody CreateTaskDto dto
@@ -125,7 +125,7 @@ public class ConfigController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PutMapping("/patients/{id}/config/homework/{taskId}")
+    @PutMapping("/patients/{id}/config/tasks/{taskId}")
     public ResponseEntity<TaskDefinitionDto> updateTask(
             @PathVariable UUID id,
             @PathVariable UUID taskId,
@@ -134,7 +134,7 @@ public class ConfigController {
         return ResponseEntity.ok(configService.updateTask(taskId, dto));
     }
 
-    @PatchMapping("/patients/{id}/config/homework/{taskId}/archive")
+    @PatchMapping("/patients/{id}/config/tasks/{taskId}/archive")
     public ResponseEntity<TaskDefinitionDto> archiveOrRestoreTask(
             @PathVariable UUID id,
             @PathVariable UUID taskId,

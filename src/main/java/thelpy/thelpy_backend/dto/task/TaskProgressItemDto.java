@@ -1,4 +1,4 @@
-package thelpy.thelpy_backend.dto.homework;
+package thelpy.thelpy_backend.dto.task;
 
 import lombok.*;
 import thelpy.thelpy_backend.entity.enums.TaskKind;

@@ -17,7 +17,7 @@ public class GeneralConfigDto {
     private String therapistDisplayName;
     private Boolean widgetMoments;
     private Boolean widgetWellbeingRating;
-    private Boolean widgetHomework;
+    private Boolean widgetTasks;
     private Boolean widgetNotes;
     private Integer learningPeriodDays;
     private Integer dailyPromptLimit;

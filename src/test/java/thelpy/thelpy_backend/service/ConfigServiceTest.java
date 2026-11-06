@@ -111,7 +111,7 @@ class ConfigServiceTest {
     }
 
     @Test
-    void shouldCreateUpdateAndArchiveHomeworkTasks() {
+    void shouldCreateUpdateAndArchiveTasks() {
         CreateTaskDto createTaskDto = CreateTaskDto.builder()
                 .title("Wieczorny spacer")
                 .kind(TaskKind.RECURRING)

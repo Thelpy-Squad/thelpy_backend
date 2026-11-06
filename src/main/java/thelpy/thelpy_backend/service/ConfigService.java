@@ -24,7 +24,7 @@ public class ConfigService {
     private final PatientConfigRepository patientConfigRepository;
     private final NoteSectionRepository noteSectionRepository;
     private final PatientEmotionRepository patientEmotionRepository;
-    private final HomeworkTaskRepository homeworkTaskRepository;
+    private final TaskRepository taskRepository;
     private final PatientRepository patientRepository;
     private final TherapistRepository therapistRepository;
     private final ConfigMapper configMapper;
@@ -76,7 +76,7 @@ public class ConfigService {
 
         if (dto.getWidgetMoments() != null) config.setWidgetMoments(dto.getWidgetMoments());
         if (dto.getWidgetWellbeingRating() != null) config.setWidgetWellbeingRating(dto.getWidgetWellbeingRating());
-        if (dto.getWidgetHomework() != null) config.setWidgetHomework(dto.getWidgetHomework());
+        if (dto.getWidgetTasks() != null) config.setWidgetTasks(dto.getWidgetTasks());
         if (dto.getWidgetNotes() != null) config.setWidgetNotes(dto.getWidgetNotes());
         if (dto.getLearningPeriodDays() != null) config.setLearningPeriodDays(dto.getLearningPeriodDays());
         if (dto.getDailyPromptLimit() != null) config.setDailyPromptLimit(dto.getDailyPromptLimit());
@@ -157,16 +157,16 @@ public class ConfigService {
                 .collect(Collectors.toList());
     }
 
-    // --- 4. Homework Task Configuration (/config/homework) ---
+    // --- 4. Task Configuration (/config/tasks) ---
 
     @Transactional(readOnly = true)
     public List<TaskDefinitionDto> getTaskDefinitions(UUID patientId, Boolean activeOnly) {
         ensurePatientExists(patientId);
-        List<HomeworkTask> tasks;
+        List<Task> tasks;
         if (Boolean.TRUE.equals(activeOnly)) {
-            tasks = homeworkTaskRepository.findByPatientIdAndActive(patientId, true);
+            tasks = taskRepository.findByPatientIdAndActive(patientId, true);
         } else {
-            tasks = homeworkTaskRepository.findByPatientId(patientId);
+            tasks = taskRepository.findByPatientId(patientId);
         }
 
         return tasks.stream()
@@ -176,16 +176,16 @@ public class ConfigService {
 
     public TaskDefinitionDto createTask(UUID patientId, CreateTaskDto dto) {
         ensurePatientExists(patientId);
-        HomeworkTask entity = configMapper.toTaskEntity(patientId, dto);
-        HomeworkTask saved = homeworkTaskRepository.save(entity);
+        Task entity = configMapper.toTaskEntity(patientId, dto);
+        Task saved = taskRepository.save(entity);
 
         bumpPatientVersion(patientId);
         return configMapper.toTaskDefinitionDto(saved);
     }
 
     public TaskDefinitionDto updateTask(UUID taskId, UpdateTaskDto dto) {
-        HomeworkTask task = homeworkTaskRepository.findById(taskId)
-                .orElseThrow(() -> new ResourceNotFoundException("Homework task not found with id: " + taskId));
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + taskId));
 
         if (dto.getTitle() != null) task.setTitle(dto.getTitle());
         if (dto.getDescription() != null) task.setDescription(dto.getDescription());
@@ -196,18 +196,18 @@ public class ConfigService {
         if (dto.getReminderTime() != null) task.setReminderTime(dto.getReminderTime());
         if (dto.getActive() != null) task.setActive(dto.getActive());
 
-        HomeworkTask saved = homeworkTaskRepository.save(task);
+        Task saved = taskRepository.save(task);
         bumpPatientVersion(task.getPatientId());
 
         return configMapper.toTaskDefinitionDto(saved);
     }
 
     public TaskDefinitionDto archiveOrRestoreTask(UUID taskId, boolean active) {
-        HomeworkTask task = homeworkTaskRepository.findById(taskId)
-                .orElseThrow(() -> new ResourceNotFoundException("Homework task not found with id: " + taskId));
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + taskId));
 
         task.setActive(active);
-        HomeworkTask saved = homeworkTaskRepository.save(task);
+        Task saved = taskRepository.save(task);
         bumpPatientVersion(task.getPatientId());
 
         return configMapper.toTaskDefinitionDto(saved);

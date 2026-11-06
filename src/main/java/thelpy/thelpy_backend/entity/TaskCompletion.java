@@ -14,7 +14,7 @@ import java.util.UUID;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class HomeworkCompletion {
+public class TaskCompletion {
 
     @Id
     @Column(updatable = false, nullable = false)

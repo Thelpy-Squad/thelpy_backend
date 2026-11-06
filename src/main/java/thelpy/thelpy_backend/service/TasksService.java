@@ -3,17 +3,17 @@ package thelpy.thelpy_backend.service;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import thelpy.thelpy_backend.dto.homework.TaskCompletionDto;
-import thelpy.thelpy_backend.dto.homework.TaskProgressItemDto;
-import thelpy.thelpy_backend.dto.homework.WeeklyTaskProgressDto;
-import thelpy.thelpy_backend.entity.HomeworkCompletion;
-import thelpy.thelpy_backend.entity.HomeworkTask;
+import thelpy.thelpy_backend.dto.task.TaskCompletionDto;
+import thelpy.thelpy_backend.dto.task.TaskProgressItemDto;
+import thelpy.thelpy_backend.dto.task.WeeklyTaskProgressDto;
+import thelpy.thelpy_backend.entity.TaskCompletion;
+import thelpy.thelpy_backend.entity.Task;
 import thelpy.thelpy_backend.entity.enums.TaskKind;
 import thelpy.thelpy_backend.exception.ResourceNotFoundException;
 import thelpy.thelpy_backend.mapper.ConfigMapper;
-import thelpy.thelpy_backend.mapper.HomeworkMapper;
-import thelpy.thelpy_backend.repository.HomeworkCompletionRepository;
-import thelpy.thelpy_backend.repository.HomeworkTaskRepository;
+import thelpy.thelpy_backend.mapper.TaskMapper;
+import thelpy.thelpy_backend.repository.TaskCompletionRepository;
+import thelpy.thelpy_backend.repository.TaskRepository;
 import thelpy.thelpy_backend.repository.PatientRepository;
 
 import java.time.DayOfWeek;
@@ -24,49 +24,49 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class HomeworkService {
+public class TasksService {
 
-    private final HomeworkCompletionRepository homeworkCompletionRepository;
-    private final HomeworkTaskRepository homeworkTaskRepository;
+    private final TaskCompletionRepository taskCompletionRepository;
+    private final TaskRepository taskRepository;
     private final PatientRepository patientRepository;
-    private final HomeworkMapper homeworkMapper;
+    private final TaskMapper taskMapper;
 
     public TaskCompletionDto completeTask(UUID taskId, UUID patientId, TaskCompletionDto dto) {
         if (!patientRepository.existsById(patientId)) {
             throw new ResourceNotFoundException("Patient not found with id: " + patientId);
         }
 
-        homeworkTaskRepository.findByIdAndPatientId(taskId, patientId)
+        taskRepository.findByIdAndPatientId(taskId, patientId)
                 .orElseThrow(() -> new ResourceNotFoundException("Task not found with id: " + taskId + " for patient: " + patientId));
 
         // Idempotency: if completion id already exists, return existing completion
         if (dto.getId() != null) {
-            Optional<HomeworkCompletion> existing = homeworkCompletionRepository.findById(dto.getId());
+            Optional<TaskCompletion> existing = taskCompletionRepository.findById(dto.getId());
             if (existing.isPresent()) {
-                return homeworkMapper.toCompletionDto(existing.get());
+                return taskMapper.toCompletionDto(existing.get());
             }
         }
 
-        HomeworkCompletion entity = homeworkMapper.toCompletionEntity(taskId, patientId, dto);
-        HomeworkCompletion saved = homeworkCompletionRepository.save(entity);
-        return homeworkMapper.toCompletionDto(saved);
+        TaskCompletion entity = taskMapper.toCompletionEntity(taskId, patientId, dto);
+        TaskCompletion saved = taskCompletionRepository.save(entity);
+        return taskMapper.toCompletionDto(saved);
     }
 
     @Transactional(readOnly = true)
     public List<TaskCompletionDto> getTaskCompletionsHistory(UUID taskId, LocalDate from, LocalDate to) {
-        if (!homeworkTaskRepository.existsById(taskId)) {
+        if (!taskRepository.existsById(taskId)) {
             throw new ResourceNotFoundException("Task not found with id: " + taskId);
         }
 
-        List<HomeworkCompletion> completions;
+        List<TaskCompletion> completions;
         if (from != null && to != null) {
-            completions = homeworkCompletionRepository.findByTaskIdAndCompletionDateBetween(taskId, from, to);
+            completions = taskCompletionRepository.findByTaskIdAndCompletionDateBetween(taskId, from, to);
         } else {
-            completions = homeworkCompletionRepository.findByTaskId(taskId);
+            completions = taskCompletionRepository.findByTaskId(taskId);
         }
 
         return completions.stream()
-                .map(homeworkMapper::toCompletionDto)
+                .map(taskMapper::toCompletionDto)
                 .collect(Collectors.toList());
     }
 
@@ -79,18 +79,18 @@ public class HomeworkService {
         if (from == null) from = LocalDate.now().minusDays(6);
         if (to == null) to = LocalDate.now();
 
-        List<HomeworkTask> tasks = homeworkTaskRepository.findByPatientIdAndActive(patientId, true);
+        List<Task> tasks = taskRepository.findByPatientIdAndActive(patientId, true);
         List<TaskProgressItemDto> progressItems = new ArrayList<>();
 
         int totalRequiredAcrossTasks = 0;
         int totalCompletedAcrossTasks = 0;
 
-        for (HomeworkTask task : tasks) {
-            List<HomeworkCompletion> completions = homeworkCompletionRepository
+        for (Task task : tasks) {
+            List<TaskCompletion> completions = taskCompletionRepository
                     .findByTaskIdAndCompletionDateBetween(task.getId(), from, to);
 
             List<LocalDate> completionDates = completions.stream()
-                    .map(HomeworkCompletion::getCompletionDate)
+                    .map(TaskCompletion::getCompletionDate)
                     .distinct()
                     .sorted()
                     .collect(Collectors.toList());

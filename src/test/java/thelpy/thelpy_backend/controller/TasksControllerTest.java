@@ -11,7 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import thelpy.thelpy_backend.dto.config.CreateTaskDto;
 import thelpy.thelpy_backend.dto.config.TaskDefinitionDto;
-import thelpy.thelpy_backend.dto.homework.TaskCompletionDto;
+import thelpy.thelpy_backend.dto.task.TaskCompletionDto;
 import thelpy.thelpy_backend.dto.patient.CreatePatientDto;
 import thelpy.thelpy_backend.dto.patient.PatientDraftDto;
 import thelpy.thelpy_backend.entity.Patient;
@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
-class HomeworkControllerTest {
+class TasksControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
@@ -66,7 +66,7 @@ class HomeworkControllerTest {
     @BeforeEach
     void setUp() {
         therapist = therapistRepository.save(Therapist.builder()
-                .email("dr.homework@example.com")
+                .email("dr.tasks@example.com")
                 .name("Jan")
                 .surname("Kowalski")
                 .build());
@@ -113,7 +113,7 @@ class HomeworkControllerTest {
                 .andExpect(jsonPath("$.note", is("Udało się 30 minut")));
 
         // 3. Web therapist checks weekly progress
-        mockMvc.perform(get("/patients/" + patient.getId() + "/homework/progress")
+        mockMvc.perform(get("/patients/" + patient.getId() + "/tasks/progress")
                         .header("Authorization", "Bearer " + therapistToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalTasks", is(1)))
@@ -121,7 +121,7 @@ class HomeworkControllerTest {
                 .andExpect(jsonPath("$.items[0].completedCount", is(1)));
 
         // 4. Web therapist checks completion history
-        mockMvc.perform(get("/patients/" + patient.getId() + "/homework/" + task.getId() + "/completions")
+        mockMvc.perform(get("/patients/" + patient.getId() + "/tasks/" + task.getId() + "/completions")
                         .header("Authorization", "Bearer " + therapistToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))

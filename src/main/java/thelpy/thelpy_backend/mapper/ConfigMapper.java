@@ -32,7 +32,7 @@ public class ConfigMapper {
         List<WidgetConfigDto> widgets = List.of(
                 WidgetConfigDto.builder().type("MOMENTS").enabled(Boolean.TRUE.equals(config.getWidgetMoments())).build(),
                 WidgetConfigDto.builder().type("WELLBEING_RATING").enabled(Boolean.TRUE.equals(config.getWidgetWellbeingRating())).build(),
-                WidgetConfigDto.builder().type("HOMEWORK").enabled(Boolean.TRUE.equals(config.getWidgetHomework())).build(),
+                WidgetConfigDto.builder().type("HOMEWORK").enabled(Boolean.TRUE.equals(config.getWidgetTasks())).build(),
                 WidgetConfigDto.builder().type("NOTES").enabled(Boolean.TRUE.equals(config.getWidgetNotes())).build()
         );
 
@@ -85,7 +85,7 @@ public class ConfigMapper {
                 .therapistDisplayName(therapistName)
                 .widgetMoments(config.getWidgetMoments())
                 .widgetWellbeingRating(config.getWidgetWellbeingRating())
-                .widgetHomework(config.getWidgetHomework())
+                .widgetTasks(config.getWidgetTasks())
                 .widgetNotes(config.getWidgetNotes())
                 .learningPeriodDays(config.getLearningPeriodDays())
                 .dailyPromptLimit(config.getDailyPromptLimit())
@@ -145,7 +145,7 @@ public class ConfigMapper {
                 .build();
     }
 
-    public TaskDefinitionDto toTaskDefinitionDto(HomeworkTask entity) {
+    public TaskDefinitionDto toTaskDefinitionDto(Task entity) {
         if (entity == null) return null;
         List<String> days = parseDaysOfWeek(entity.getDaysOfWeek());
         return TaskDefinitionDto.builder()
@@ -163,9 +163,9 @@ public class ConfigMapper {
                 .build();
     }
 
-    public HomeworkTask toTaskEntity(UUID patientId, CreateTaskDto dto) {
+    public Task toTaskEntity(UUID patientId, CreateTaskDto dto) {
         if (dto == null) return null;
-        return HomeworkTask.builder()
+        return Task.builder()
                 .patientId(patientId)
                 .title(dto.getTitle())
                 .description(dto.getDescription())
