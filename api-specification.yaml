@@ -1,0 +1,1607 @@
+openapi: 3.0.3
+info:
+  title: Thelpy Unified Backend API
+  version: 1.0.0
+  description: |
+    Pełna specyfikacja interfejsu REST API systemu **Thelpy**.
+    Obsługuje komunikację z:
+    - **Aplikacją mobilną (Android / WearOS)** dla pacjenta (role: `PATIENT`)
+    - **Aplikacją webową** dla terapeuty (role: `THERAPIST`)
+
+    ### Konwencje i zasady:
+    - Format danych: JSON (`application/json`), notacja camelCase.
+    - Daty: `YYYY-MM-DD` (ISO-8601 Date), znaczniki czasu: ISO-8601 UTC / z offsetem (`YYYY-MM-DDTHH:mm:ssZ`). Identyfikatory: UUID string.
+    - Błędy: standard **RFC 7807** `application/problem+json` z rozszerzeniem o pole `code` (maszynowy kod błędu).
+    - Bezpieczeństwo:
+      - **Aplikacja mobilna**: `Authorization: Bearer <accessToken>` w nagłówku HTTP.
+      - **Aplikacja webowa**: Ciasteczko HttpOnly `thelpy_session` lub nagłówek `Authorization: Bearer <token>`.
+    - Modularna konfiguracja (`/config`, `/config/notes`, `/config/emotions`, `/config/homework`) ze wsparciem wersji (`version`) oraz trybu zgodności wstecznej (`?legacy=true`).
+    - Poszanowanie prywatności: poufne notatki i szczegółowe opisy sytuacji stresowych pozostają lokalnie na urządzeniu pacjenta; serwer przetwarza wyłącznie zagregowane statystyki (koszyki zliczeń).
+
+servers:
+  - url: http://localhost:8080
+    description: Serwer deweloperski / lokalny
+
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+
+paths:
+  # ============================================================================
+  # 1. AUTHENTICATION & DEVICE LINKING
+  # ============================================================================
+  /auth/login:
+    post:
+      tags: [Auth - Web]
+      summary: Logowanie terapeuty hasłem
+      description: Weryfikuje dane logowania terapeuty, ustawia ciasteczko sesyjne `thelpy_session` (HttpOnly) oraz zwraca token JWT.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Zalogowano pomyślnie.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+                example: thelpy_session=eyJhbGciOi...; Path=/; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+        '422':
+          $ref: '#/components/responses/ProblemValidation'
+
+  /auth/google:
+    post:
+      tags: [Auth - Web]
+      summary: Logowanie terapeuty przez Google OAuth
+      description: Wymienia token Google ID na sesję terapeuty Thelpy.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GoogleAuthRequest'
+      responses:
+        '200':
+          description: Zalogowano przez Google.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /auth/logout:
+    post:
+      tags: [Auth - Web]
+      summary: Wylogowanie terapeuty
+      description: Czyści ciasteczko sesyjne `thelpy_session`.
+      responses:
+        '200':
+          description: Wylogowano pomyślnie.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+
+  /auth/me:
+    get:
+      tags: [Auth - Web]
+      summary: Profil aktualnie zalogowanego terapeuty
+      description: Zwraca dane profilowe terapeuty na podstawie tokena sesyjnego.
+      responses:
+        '200':
+          description: Dane terapeuty.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TherapistProfile'
+        '401':
+          $ref: '#/components/responses/ProblemUnauthorized'
+
+  /patient/link:
+    post:
+      tags: [Auth - Mobile]
+      summary: Parowanie aplikacji pacjenta kodem 6-cyfrowym
+      description: Pacjent podaje jednorazowy kod wygenerowany przez terapeutę w gabinecie.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LinkDeviceRequest'
+      responses:
+        '200':
+          description: Sparowano pomyślnie. Zwraca parę tokenów i identyfikator pacjenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '404':
+          description: Kod parowania nie istnieje (INVALID_CODE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '410':
+          description: Kod parowania wygasł (EXPIRED_CODE).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /patient/token/refresh:
+    post:
+      tags: [Auth - Mobile]
+      summary: Rotacja i odświeżenie tokena JWT
+      description: Wymiana refresh tokena na nową parę tokenów dostępowych.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefreshRequest'
+      responses:
+        '200':
+          description: Tokeny odświeżone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Niepoprawny lub wygasły token odświeżający (INVALID_REFRESH).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  # ============================================================================
+  # 2. PATIENT MANAGEMENT & PAIRING
+  # ============================================================================
+  /patients:
+    get:
+      tags: [Patients - Therapist]
+      summary: Lista pacjentów przypisanych do terapeuty
+      responses:
+        '200':
+          description: Lista pacjentów.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientSummary'
+    post:
+      tags: [Patients - Therapist]
+      summary: Utworzenie i zatwierdzenie nowego pacjenta
+      description: Tworzy pacjenta z podanym aliasem, generuje domyślną konfigurację oraz kod parowania.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePatientRequest'
+      responses:
+        '201':
+          description: Pacjent utworzony.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDraft'
+
+  /patients/draft:
+    post:
+      tags: [Patients - Therapist]
+      summary: Szybki draft nowego pacjenta
+      description: Tworzy wpis pacjenta z domyślnym aliasem i kodem parowania przed uzupełnieniem szczegółów.
+      responses:
+        '201':
+          description: Draft pacjenta utworzony.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDraft'
+
+  /patients/{id}:
+    get:
+      tags: [Patients - Therapist]
+      summary: Szczegółowe dane pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          description: Szczegóły pacjenta.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
+
+  /patients/{id}/end:
+    post:
+      tags: [Patients - Therapist]
+      summary: Zakończenie terapii pacjenta
+      description: Oznacza status pacjenta jako `ENDED`.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          description: Terapia zakończona.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientResponse'
+        '409':
+          description: Terapia została już wcześniej zakończona (THERAPY_ENDED).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /patients/{id}/pairing:
+    get:
+      tags: [Patients - Therapist]
+      summary: Pobranie aktywnego kodu parowania pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          description: Aktywny kod parowania.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDraft'
+    post:
+      tags: [Patients - Therapist]
+      summary: Regeneracja kodu parowania
+      description: Unieważnia poprzedni kod i generuje nowy 6-znakowy kod ważny 7 dni.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          description: Nowy kod wygenerowany.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientDraft'
+
+  /patient:
+    delete:
+      tags: [Patient - Mobile]
+      summary: Usunięcie konta pacjenta (GDPR / RODO)
+      description: Twarde usunięcie konta pacjenta oraz powiązanych danych na wniosek pacjenta z poziomu aplikacji mobilnej.
+      responses:
+        '204':
+          description: Konto zostało trwale usunięte.
+
+  # ============================================================================
+  # 3. MODULAR CONFIGURATION
+  # ============================================================================
+  /patient/config:
+    get:
+      tags: [Config - Mobile]
+      summary: Ogólna konfiguracja modułów pacjenta
+      description: |
+        Domyślnie zwraca modularną konfigurację włączonych widgetów (`GeneralConfig`).
+        Przy przekazaniu parametru `?legacy=true` zwraca pełną, zagregowaną konfigurację (kompatybilną z OpenAPI v0.1.0 aplikacji mobilnej).
+      parameters:
+        - name: legacy
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          description: Zwróć zagregowany model MobilePatientConfig zamiast modularnego GeneralConfig.
+      responses:
+        '200':
+          description: Konfiguracja pacjenta.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/GeneralConfig'
+                  - $ref: '#/components/schemas/MobilePatientConfig'
+
+  /patient/config/notes:
+    get:
+      tags: [Config - Mobile]
+      summary: Pobranie sekcji notesu pacjenta
+      responses:
+        '200':
+          description: Lista zdefiniowanych sekcji notesu.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoteSection'
+
+  /patient/config/emotions:
+    get:
+      tags: [Config - Mobile]
+      summary: Pobranie konfiguracji emocji pacjenta
+      responses:
+        '200':
+          description: Lista zdefiniowanych emocji.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientEmotion'
+
+  /patient/config/homework:
+    get:
+      tags: [Config - Mobile]
+      summary: Pobranie definicji zadań domowych pacjenta
+      responses:
+        '200':
+          description: Lista zadań domowych.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskDefinition'
+
+  /patients/{id}/config:
+    get:
+      tags: [Config - Therapist]
+      summary: Pobranie konfiguracji widgetów pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneralConfig'
+    put:
+      tags: [Config - Therapist]
+      summary: Aktualizacja włączonych modułów pacjenta
+      description: Zapisuje stan włączenia widgetów i inkrementuje wersję konfiguracji.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateGeneralConfigRequest'
+      responses:
+        '200':
+          description: Zaktualizowano konfigurację.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GeneralConfig'
+
+  /patients/{id}/config/notes:
+    get:
+      tags: [Config - Therapist]
+      summary: Pobranie sekcji notesu pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoteSection'
+    put:
+      tags: [Config - Therapist]
+      summary: Nadpisanie konfiguracji sekcji notesu
+      description: Zastępuje listę sekcji notesu i inkrementuje wersję konfiguracji pacjenta.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteSection'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NoteSection'
+
+  /patients/{id}/config/emotions:
+    get:
+      tags: [Config - Therapist]
+      summary: Pobranie konfiguracji emocji pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientEmotion'
+    put:
+      tags: [Config - Therapist]
+      summary: Nadpisanie listy emocji pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/PatientEmotion'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PatientEmotion'
+
+  /patients/{id}/config/homework:
+    get:
+      tags: [Config - Therapist]
+      summary: Pobranie definicji zadań domowych pacjenta
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskDefinition'
+
+  /patients/{id}/config/homework/tasks:
+    post:
+      tags: [Config - Therapist]
+      summary: Utworzenie nowego zadania domowego dla pacjenta
+      description: Dodaje zadanie i inkrementuje wersję konfiguracji.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Zadanie utworzone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskDefinition'
+
+  /patients/{id}/config/homework/tasks/{taskId}:
+    delete:
+      tags: [Config - Therapist]
+      summary: Archiwizacja zadania domowego
+      description: Oznacza zadanie jako nieaktywne (`archivedAt`), zachowując historię ukończeń. Inkrementuje wersję konfiguracji.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Zadanie zarchiwizowane.
+
+  # ============================================================================
+  # 4. HOMEWORK PROGRESS & COMPLETIONS
+  # ============================================================================
+  /patient/tasks:
+    get:
+      tags: [Homework - Mobile]
+      summary: Pobranie listy zadań pacjenta
+      description: Zwraca aktywne zadania w formacie opakowanym `{ "tasks": [...] }`.
+      responses:
+        '200':
+          description: Lista zadań.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskListResponse'
+
+  /patient/tasks/{taskId}/completions:
+    post:
+      tags: [Homework - Mobile]
+      summary: Zarejestrowanie lub aktualizacja wykonania zadania
+      description: Operacja idempotentna per dzień (UPSERT na parze `taskId + date`).
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCompletionRequest'
+      responses:
+        '200':
+          description: Stan ukończenia zapisany.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCompletion'
+
+  /patients/{id}/homework/progress:
+    get:
+      tags: [Homework - Therapist]
+      summary: Tygodniowe statystyki wykonania zadań domowych
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: weekStart
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+          description: Poniedziałek analizowanego tygodnia (domyślnie bieżący).
+      responses:
+        '200':
+          description: Podsumowanie wykonania zadań w zadanym tygodniu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HomeworkProgress'
+
+  /patients/{id}/homework/{taskId}/completions:
+    get:
+      tags: [Homework - Therapist]
+      summary: Historia ukończeń konkretnego zadania domowego
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Lista zarejestrowanych ukończeń.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaskCompletion'
+
+  # ============================================================================
+  # 5. STRESS & EMOTION ANALYTICS
+  # ============================================================================
+  /patient/moment-stats/{weekStart}:
+    put:
+      tags: [Stress - Mobile]
+      summary: Przesłanie zagregowanych zliczeń momentów stresu za dany tydzień
+      description: |
+        Endpoint przyjmuje koszyki zliczeń sytuacji stresowych pogrupowane wg dnia, pory dnia (`MORNING`, `AFTERNOON`, `EVENING`, `NIGHT`) oraz źródła (`WATCH` vs `MANUAL`).
+        **Wymóg walidacji:** parametr ścieżki `weekStart` musi wskazywać na **poniedziałek** (w przeciwnym razie zwracany jest kod `422 INVALID_INPUT`).
+      parameters:
+        - name: weekStart
+          in: path
+          required: true
+          schema:
+            type: string
+            format: date
+          example: '2026-11-02'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MomentStatsRequest'
+      responses:
+        '204':
+          description: Statystyki tygodniowe zapisane.
+        '422':
+          description: Data `weekStart` nie jest poniedziałkiem lub koszyki są puste (INVALID_INPUT / VALIDATION_ERROR).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /patients/{id}/stress:
+    get:
+      tags: [Stress - Therapist]
+      summary: Zagregowane wykresy i analityka stresu pacjenta
+      description: |
+        Zwraca dane analityczne do wykresów webowych:
+        - Dzienne słupki wystąpień (`dayBars`) z podziałem na zegarek i telefon
+        - 5-stopniową mapę cieplną godzinowo-dniową (`timeHeatmap`)
+        - Porównanie z poprzednim okresem
+        **Prywatność:** żaden poufny tekst, opis czy treść notatki nie opuszcza telefonu pacjenta.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Dane analityczne stresu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StressAnalytics'
+
+  # ============================================================================
+  # 6. SESSIONS & CALENDAR
+  # ============================================================================
+  /visits:
+    get:
+      tags: [Sessions - Therapist]
+      summary: Wizyty w kalendarzu terapeuty
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Lista wizyt terapeuty.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalendarVisit'
+    post:
+      tags: [Sessions - Therapist]
+      summary: Zaplanowanie pojedynczej wizyty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateVisitRequest'
+      responses:
+        '201':
+          description: Wizyta zaplanowana.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarVisit'
+
+  /visits/series:
+    post:
+      tags: [Sessions - Therapist]
+      summary: Zaplanowanie cyklicznej serii wizyt
+      description: Tworzy serię N wizyt w powtarzalnych odstępach (np. co tydzień).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSeriesRequest'
+      responses:
+        '201':
+          description: Seria wizyt utworzona.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalendarVisit'
+
+  /visits/{id}:
+    put:
+      tags: [Sessions - Therapist]
+      summary: Aktualizacja wizyty
+      parameters:
+        - $ref: '#/components/parameters/VisitIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateVisitRequest'
+      responses:
+        '200':
+          description: Wizyta zaktualizowana.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarVisit'
+    delete:
+      tags: [Sessions - Therapist]
+      summary: Odwołanie wizyty
+      description: Zmienia status wizyty na `CANCELLED`.
+      parameters:
+        - $ref: '#/components/parameters/VisitIdParam'
+      responses:
+        '200':
+          description: Wizyta odwołana.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CalendarVisit'
+
+  /visits/series/{seriesId}:
+    delete:
+      tags: [Sessions - Therapist]
+      summary: Usunięcie całej serii wizyt
+      parameters:
+        - name: seriesId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Seria wizyt usunięta.
+
+  /patient/sessions/upcoming:
+    get:
+      tags: [Sessions - Mobile]
+      summary: Nadchodzące sesje pacjenta
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 5
+      responses:
+        '200':
+          description: Lista nadchodzących sesji.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UpcomingSession'
+
+  /patients/{id}/sessions/upcoming:
+    get:
+      tags: [Sessions - Therapist]
+      summary: Nadchodzące sesje konkretnego pacjenta (widok terapeuty)
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 5
+      responses:
+        '200':
+          description: Lista nadchodzących sesji pacjenta.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UpcomingSession'
+
+  # ============================================================================
+  # 7. PUBLIC HELPLINES
+  # ============================================================================
+  /helplines:
+    get:
+      tags: [Helplines - Public]
+      summary: Publiczna lista telefonów zaufania i wsparcia kryzysowego
+      security: []
+      responses:
+        '200':
+          description: Lista telefonów zaufania.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Helpline'
+
+# ==============================================================================
+# COMPONENTS & SCHEMAS
+# ==============================================================================
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT przekazywany w nagłówku `Authorization: Bearer <token>`.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: thelpy_session
+      description: Sesyjne ciasteczko HttpOnly wykorzystywane przez klienta przeglądarkowego.
+
+  parameters:
+    PatientIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Identyfikator pacjenta.
+    VisitIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Identyfikator wizyty.
+
+  responses:
+    ProblemUnauthorized:
+      description: Brak autoryzacji lub niepoprawne poświadczenia.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Unauthorized
+            status: 401
+            detail: Authentication token is missing, invalid or expired.
+            code: UNAUTHORIZED
+    ProblemNotFound:
+      description: Zasób nie został znaleziony.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            detail: Patient not found with id...
+            code: NOT_FOUND
+    ProblemValidation:
+      description: Błąd walidacji danych wejściowych.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: about:blank
+            title: Unprocessable Entity
+            status: 422
+            detail: "alias: must not be blank"
+            code: VALIDATION_ERROR
+
+  schemas:
+    # --- Error Model (RFC 7807) ---
+    ProblemDetail:
+      type: object
+      required: [type, title, status, detail, code]
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Bad Request
+        status:
+          type: integer
+          example: 400
+        detail:
+          type: string
+          example: Detailed explanation of the error.
+        code:
+          type: string
+          description: Maszynowy kod błędu
+          example: INVALID_INPUT
+
+    # --- Auth DTOs ---
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: therapist@example.com
+        password:
+          type: string
+          format: password
+          example: secretPassword123
+
+    GoogleAuthRequest:
+      type: object
+      required: [idToken]
+      properties:
+        idToken:
+          type: string
+          example: eyJhbGciOiJSUzI1NiIs...
+
+    LoginResult:
+      type: object
+      required: [ok, therapist, token]
+      properties:
+        ok:
+          type: boolean
+          example: true
+        therapist:
+          $ref: '#/components/schemas/TherapistProfile'
+        token:
+          type: string
+          example: eyJhbGciOiJIUzUxMiJ9...
+
+    TherapistProfile:
+      type: object
+      required: [id, email, fullName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+          example: Dr. Anna Kowalska
+        name:
+          type: string
+          example: Anna
+        surname:
+          type: string
+          example: Kowalska
+        title:
+          type: string
+          nullable: true
+          example: Psychoterapeuta CBT
+
+    LinkDeviceRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          description: 6-znakowy kod parowania
+          example: K7M4QX
+
+    TokenRefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          example: 8b73f2fa-530c-4bc4-b778...
+
+    TokenResponse:
+      type: object
+      required: [accessToken, refreshToken, expiresIn, patientId, alias]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        expiresIn:
+          type: integer
+          description: Czas życia tokena w sekundach (np. 900)
+          example: 900
+        patientId:
+          type: string
+          format: uuid
+        alias:
+          type: string
+          example: Pacjent Błękitny
+
+    # --- Patient DTOs ---
+    PatientSummary:
+      type: object
+      required: [id, alias, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        alias:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, ENDED]
+        therapyStartDate:
+          type: string
+          format: date
+          nullable: true
+        nextVisitAt:
+          type: string
+          format: date-time
+          nullable: true
+        lastActivityAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    PatientResponse:
+      type: object
+      required: [id, alias, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        alias:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, ACTIVE, ENDED]
+        therapyStartDate:
+          type: string
+          format: date
+        notesCount:
+          type: integer
+          example: 0
+        homeworkTasksCount:
+          type: integer
+          example: 3
+        stressMomentsCount:
+          type: integer
+          example: 14
+
+    CreatePatientRequest:
+      type: object
+      required: [alias]
+      properties:
+        alias:
+          type: string
+          example: Pacjent Słoneczny
+        therapyStartDate:
+          type: string
+          format: date
+          nullable: true
+
+    PatientDraft:
+      type: object
+      required: [patientId, alias, pairingCode, pairingCodeExpiresAt]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        alias:
+          type: string
+        pairingCode:
+          type: string
+          example: 8J2K9L
+        pairingCodeExpiresAt:
+          type: string
+          format: date-time
+
+    # --- Config DTOs ---
+    GeneralConfig:
+      type: object
+      required: [patientId, version, breathingWidget, crisisContactWidget, notesWidget, homeworkWidget, emotionsWidget]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        version:
+          type: integer
+          description: Wersja konfiguracji (inkrementowana przy dowolnej zmianie podzasobów)
+          example: 3
+        breathingWidget:
+          type: boolean
+          example: true
+        crisisContactWidget:
+          type: boolean
+          example: true
+        notesWidget:
+          type: boolean
+          example: true
+        homeworkWidget:
+          type: boolean
+          example: true
+        emotionsWidget:
+          type: boolean
+          example: true
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    UpdateGeneralConfigRequest:
+      type: object
+      properties:
+        breathingWidget:
+          type: boolean
+        crisisContactWidget:
+          type: boolean
+        notesWidget:
+          type: boolean
+        homeworkWidget:
+          type: boolean
+        emotionsWidget:
+          type: boolean
+
+    NoteSection:
+      type: object
+      required: [id, name, prompt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Sytuacja i fakty
+        prompt:
+          type: string
+          example: Co dokładnie się wydarzyło? Kto brał udział?
+        orderIndex:
+          type: integer
+          example: 0
+
+    PatientEmotion:
+      type: object
+      required: [id, key, label, valence]
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          example: anxiety
+        label:
+          type: string
+          example: Lęk
+        valence:
+          type: string
+          enum: [POSITIVE, NEGATIVE]
+          example: NEGATIVE
+        sortOrder:
+          type: integer
+          example: 1
+
+    TaskDefinition:
+      type: object
+      required: [id, title, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Dziennik myśli automatycznych
+        description:
+          type: string
+          nullable: true
+          example: Zapisz każdą myśl podważającą Twoje poczucie sprawczości
+        kind:
+          type: string
+          enum: [DAILY, WEEKLY, AS_NEEDED]
+          example: DAILY
+        recurrenceRule:
+          type: string
+          nullable: true
+        archivedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CreateTaskRequest:
+      type: object
+      required: [title, kind]
+      properties:
+        title:
+          type: string
+          example: Trening oddechowy 4-7-8
+        description:
+          type: string
+          nullable: true
+        kind:
+          type: string
+          enum: [DAILY, WEEKLY, AS_NEEDED]
+          example: DAILY
+        recurrenceRule:
+          type: string
+          nullable: true
+
+    # --- Legacy Aggregate Mobile Config ---
+    MobilePatientConfig:
+      type: object
+      required: [version, widgets, notes, homework, emotions]
+      properties:
+        version:
+          type: integer
+          example: 3
+        widgets:
+          type: object
+          properties:
+            breathing:
+              type: boolean
+            crisisContact:
+              type: boolean
+            notes:
+              type: boolean
+            homework:
+              type: boolean
+            emotions:
+              type: boolean
+        notes:
+          type: object
+          properties:
+            sections:
+              type: array
+              items:
+                $ref: '#/components/schemas/NoteSection'
+        homework:
+          type: object
+          properties:
+            tasks:
+              type: array
+              items:
+                $ref: '#/components/schemas/TaskDefinition'
+        emotions:
+          type: object
+          properties:
+            customEmotions:
+              type: array
+              items:
+                $ref: '#/components/schemas/PatientEmotion'
+
+    # --- Homework DTOs ---
+    TaskListResponse:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskDefinition'
+
+    TaskCompletionRequest:
+      type: object
+      required: [date, completed]
+      properties:
+        date:
+          type: string
+          format: date
+          example: '2026-11-06'
+        completed:
+          type: boolean
+          example: true
+        notes:
+          type: string
+          nullable: true
+          example: Wykonane wieczorem
+
+    TaskCompletion:
+      type: object
+      required: [id, taskId, date, completed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+        date:
+          type: string
+          format: date
+        completed:
+          type: boolean
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+
+    HomeworkProgress:
+      type: object
+      required: [patientId, weekStart, weeklyCompletionRate, completedCount, totalScheduledCount, dayProgress]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        weekStart:
+          type: string
+          format: date
+        weeklyCompletionRate:
+          type: number
+          format: double
+          example: 85.5
+        completedCount:
+          type: integer
+          example: 6
+        totalScheduledCount:
+          type: integer
+          example: 7
+        dayProgress:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              dayOfWeek:
+                type: string
+                example: MONDAY
+              completedTasksCount:
+                type: integer
+              totalTasksCount:
+                type: integer
+
+    # --- Stress DTOs ---
+    MomentBucket:
+      type: object
+      required: [date, partOfDay, source, count]
+      properties:
+        date:
+          type: string
+          format: date
+          example: '2026-11-02'
+        partOfDay:
+          type: string
+          enum: [MORNING, AFTERNOON, EVENING, NIGHT]
+          example: MORNING
+        source:
+          type: string
+          enum: [WATCH, MANUAL]
+          example: MANUAL
+        count:
+          type: integer
+          minimum: 0
+          example: 3
+
+    MomentStatsRequest:
+      type: object
+      required: [buckets]
+      properties:
+        buckets:
+          type: array
+          items:
+            $ref: '#/components/schemas/MomentBucket'
+
+    StressAnalytics:
+      type: object
+      required: [patientId, totalMoments, previousPeriodMoments, watchCount, manualCount, dayBars, timeHeatmap]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        totalMoments:
+          type: integer
+          example: 18
+        previousPeriodMoments:
+          type: integer
+          example: 24
+        momentsChangePercent:
+          type: number
+          format: double
+          nullable: true
+          example: -25.0
+        watchCount:
+          type: integer
+          example: 8
+        manualCount:
+          type: integer
+          example: 10
+        dayBars:
+          type: array
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+              totalCount:
+                type: integer
+              watchCount:
+                type: integer
+              manualCount:
+                type: integer
+        timeHeatmap:
+          type: array
+          items:
+            type: object
+            properties:
+              dayOfWeek:
+                type: string
+                example: MONDAY
+              timeSlot:
+                type: string
+                example: '08:00 - 12:00'
+              count:
+                type: integer
+              intensityBucket:
+                type: integer
+                minimum: 0
+                maximum: 4
+                description: Poziom nasycenia na mapie cieplnej (0 = brak, 4 = najwyższa intensywność)
+                example: 2
+
+    # --- Session & Calendar DTOs ---
+    CalendarVisit:
+      type: object
+      required: [id, patientId, patientAlias, startsAt, durationMinutes, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        seriesId:
+          type: string
+          format: uuid
+          nullable: true
+        patientId:
+          type: string
+          format: uuid
+        patientAlias:
+          type: string
+          example: Pacjent Błękitny
+        startsAt:
+          type: string
+          format: date-time
+          example: '2026-11-10T10:00:00Z'
+        durationMinutes:
+          type: integer
+          example: 50
+        status:
+          type: string
+          enum: [SCHEDULED, CANCELLED, COMPLETED]
+          example: SCHEDULED
+
+    CreateVisitRequest:
+      type: object
+      required: [patientId, startsAt]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+          example: '2026-11-10T10:00:00Z'
+        durationMinutes:
+          type: integer
+          default: 50
+
+    CreateSeriesRequest:
+      type: object
+      required: [patientId, firstVisitStartsAt, numberOfVisits]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        firstVisitStartsAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+          default: 50
+        repeatIntervalWeeks:
+          type: integer
+          default: 1
+        numberOfVisits:
+          type: integer
+          minimum: 1
+          example: 6
+
+    UpdateVisitRequest:
+      type: object
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+          nullable: true
+        durationMinutes:
+          type: integer
+          nullable: true
+        status:
+          type: string
+          enum: [SCHEDULED, CANCELLED, COMPLETED]
+          nullable: true
+
+    UpcomingSession:
+      type: object
+      required: [id, scheduledAt, durationMinutes, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scheduledAt:
+          type: string
+          format: date-time
+        durationMinutes:
+          type: integer
+          example: 50
+        status:
+          type: string
+          enum: [SCHEDULED, CANCELLED, COMPLETED]
+
+    # --- Helpline DTOs ---
+    Helpline:
+      type: object
+      required: [id, name, number]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Kryzysowy Telefon Zaufania
+        number:
+          type: string
+          example: 116 123
+        availability:
+          type: string
+          nullable: true
+          example: 24/7 bezpłatnie
+        chatLabel:
+          type: string
+          nullable: true
+        chatUrl:
+          type: string
+          nullable: true
+        emphasized:
+          type: boolean
+          example: false
+        sortOrder:
+          type: integer
+          example: 1
