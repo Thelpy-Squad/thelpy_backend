@@ -26,8 +26,9 @@ public class SessionMapper {
         if (entity == null) return null;
         return UpcomingSessionDto.builder()
                 .id(entity.getId())
-                .startsAt(entity.getStartsAt())
+                .scheduledAt(entity.getStartsAt())
                 .durationMinutes(entity.getDurationMinutes())
+                .status(entity.getStatus())
                 .build();
     }
 }

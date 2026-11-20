@@ -127,7 +127,7 @@ public class ConfigMapper {
         return PatientEmotionDto.builder()
                 .id(entity.getId())
                 .key(entity.getKey())
-                .name(entity.getName())
+                .label(entity.getName())
                 .valence(entity.getValence())
                 .sortOrder(entity.getSortOrder())
                 .build();
@@ -139,7 +139,7 @@ public class ConfigMapper {
                 .id(dto.getId())
                 .patientId(patientId)
                 .key(dto.getKey())
-                .name(dto.getName())
+                .name(dto.getLabel())
                 .valence(dto.getValence())
                 .sortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : 0)
                 .build();

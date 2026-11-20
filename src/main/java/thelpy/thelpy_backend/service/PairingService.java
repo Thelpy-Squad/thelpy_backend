@@ -125,6 +125,9 @@ public class PairingService {
             throw new InvalidTokenException("Refresh token has expired.");
         }
 
+        Patient patient = patientRepository.findById(currentToken.getPatientId())
+                .orElseThrow(() -> new InvalidTokenException("Invalid refresh token."));
+
         // Revoke current token
         currentToken.setRevokedAt(Instant.now());
         patientRefreshTokenRepository.save(currentToken);
@@ -146,6 +149,8 @@ public class PairingService {
                 .accessToken(newAccessToken)
                 .refreshToken(newRefreshToken)
                 .expiresIn(jwtTokenService.getAccessTokenLifetimeSeconds())
+                .patientId(patient.getId())
+                .alias(patient.getAlias())
                 .build();
     }
 }

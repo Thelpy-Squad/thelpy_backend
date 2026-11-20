@@ -99,8 +99,8 @@ class ConfigServiceTest {
         assertEquals(6, initialEmotions.size());
 
         List<PatientEmotionDto> newEmotions = List.of(
-                PatientEmotionDto.builder().key("calm").name("Spokój").valence(EmotionValence.POSITIVE).sortOrder(0).build(),
-                PatientEmotionDto.builder().key("fear").name("Strach").valence(EmotionValence.NEGATIVE).sortOrder(1).build()
+                PatientEmotionDto.builder().key("calm").label("Spokój").valence(EmotionValence.POSITIVE).sortOrder(0).build(),
+                PatientEmotionDto.builder().key("fear").label("Strach").valence(EmotionValence.NEGATIVE).sortOrder(1).build()
         );
 
         List<PatientEmotionDto> updatedEmotions = configService.updatePatientEmotions(patient.getId(), newEmotions);
