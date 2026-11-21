@@ -86,6 +86,7 @@ public class PairingService {
 
         // Activate patient app link
         patient.setStatus(PatientStatus.ACTIVE);
+        patient.setDraft(false);
         patient.setAppLinkedAt(Instant.now());
         patientRepository.save(patient);
 
@@ -125,17 +126,20 @@ public class PairingService {
             throw new InvalidTokenException("Refresh token has expired.");
         }
 
+        Patient patient = patientRepository.findById(currentToken.getPatientId())
+                .orElseThrow(() -> new ResourceNotFoundException("Patient not found with id: " + currentToken.getPatientId()));
+
         // Revoke current token
         currentToken.setRevokedAt(Instant.now());
         patientRefreshTokenRepository.save(currentToken);
 
         // Rotate and issue new token pair
-        String newAccessToken = jwtTokenService.generateAccessToken(currentToken.getPatientId());
+        String newAccessToken = jwtTokenService.generateAccessToken(patient.getId());
         String newRefreshToken = jwtTokenService.generateRefreshToken();
         String newTokenHash = jwtTokenService.hashToken(newRefreshToken);
 
         PatientRefreshToken nextToken = PatientRefreshToken.builder()
-                .patientId(currentToken.getPatientId())
+                .patientId(patient.getId())
                 .tokenHash(newTokenHash)
                 .expiresAt(Instant.now().plus(REFRESH_TOKEN_VALIDITY))
                 .build();
@@ -146,6 +150,8 @@ public class PairingService {
                 .accessToken(newAccessToken)
                 .refreshToken(newRefreshToken)
                 .expiresIn(jwtTokenService.getAccessTokenLifetimeSeconds())
+                .patientId(patient.getId())
+                .alias(patient.getAlias())
                 .build();
     }
 }

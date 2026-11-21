@@ -103,7 +103,17 @@ public class PatientController {
         return ResponseEntity.ok(draft);
     }
 
-    // --- Mobile: Patient Account Deletion (GDPR) ---
+    @DeleteMapping("/patients/{id}")
+    public ResponseEntity<Void> deletePatientByTherapist(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        patientRepository.findByIdAndTherapistId(id, principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Patient not found with id: " + id));
+
+        patientService.deletePatient(id);
+        return ResponseEntity.noContent().build();
+    }
 
     @DeleteMapping("/patient")
     public ResponseEntity<Void> deletePatient(@AuthenticationPrincipal UserPrincipal principal) {

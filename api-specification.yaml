@@ -234,6 +234,17 @@ paths:
                 $ref: '#/components/schemas/PatientResponse'
         '404':
           $ref: '#/components/responses/ProblemNotFound'
+    delete:
+      tags: [Patients - Therapist]
+      summary: Usunięcie pacjenta i powiązanych danych
+      description: Twarde usunięcie konta pacjenta, konfiguracji, sesji, zadań, emocji i unieważnienie dostępu aplikacji mobilnej.
+      parameters:
+        - $ref: '#/components/parameters/PatientIdParam'
+      responses:
+        '204':
+          description: Pacjent został usunięty.
+        '404':
+          $ref: '#/components/responses/ProblemNotFound'
 
   /patients/{id}/end:
     post:

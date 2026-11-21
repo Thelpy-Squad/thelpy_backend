@@ -106,6 +106,8 @@ class SessionControllerTest {
                         .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].scheduledAt", notNullValue()))
+                .andExpect(jsonPath("$[0].status", is("SCHEDULED")))
                 .andExpect(jsonPath("$[0].durationMinutes", is(50)));
     }
 

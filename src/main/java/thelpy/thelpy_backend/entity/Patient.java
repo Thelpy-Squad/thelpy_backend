@@ -33,6 +33,8 @@ public class Patient {
     @Column(nullable = false)
     private PatientStatus status;
 
+    private Boolean draft;
+
     private LocalDate therapyStartDate;
 
     private Instant appLinkedAt;

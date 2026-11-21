@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import thelpy.thelpy_backend.dto.session.CalendarVisitDto;
 import thelpy.thelpy_backend.dto.session.UpcomingSessionDto;
 import thelpy.thelpy_backend.entity.TherapySession;
+import thelpy.thelpy_backend.entity.enums.SessionStatus;
 
 @Component
 public class SessionMapper {
@@ -26,8 +27,9 @@ public class SessionMapper {
         if (entity == null) return null;
         return UpcomingSessionDto.builder()
                 .id(entity.getId())
-                .startsAt(entity.getStartsAt())
+                .scheduledAt(entity.getStartsAt())
                 .durationMinutes(entity.getDurationMinutes())
+                .status(entity.getStatus() != null ? entity.getStatus() : SessionStatus.SCHEDULED)
                 .build();
     }
 }

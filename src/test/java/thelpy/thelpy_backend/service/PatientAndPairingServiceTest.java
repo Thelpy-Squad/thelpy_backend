@@ -108,4 +108,35 @@ class PatientAndPairingServiceTest {
         patientService.deletePatient(patient.getId());
         assertTrue(patientRepository.findById(patient.getId()).isEmpty());
     }
+
+    @Test
+    void shouldPromoteDraftWithSamePairingCodeAndHideUnconfirmedDraftFromList() {
+        PatientDraftDto draft = patientService.createPatientDraft(therapist.getId());
+        assertTrue(patientService.getPatientsForTherapist(therapist.getId()).isEmpty());
+
+        PatientDraftDto confirmed = patientService.confirmNewPatient(
+                CreatePatientDto.builder()
+                        .draftId(draft.getPatientId())
+                        .alias("P-Draft")
+                        .therapyStartDate(LocalDate.now())
+                        .build(),
+                therapist.getId()
+        );
+
+        assertEquals(draft.getPatientId(), confirmed.getPatientId());
+        assertEquals(draft.getPairingCode(), confirmed.getPairingCode());
+        assertEquals(1, patientService.getPatientsForTherapist(therapist.getId()).size());
+
+        LinkDeviceResponseDto linkResponse = pairingService.linkDevice(
+                LinkDeviceRequestDto.builder().code(draft.getPairingCode()).build()
+        );
+        assertEquals(draft.getPatientId(), linkResponse.getPatientId());
+        assertEquals("P-Draft", linkResponse.getAlias());
+
+        TokenResponseDto refreshed = pairingService.refreshPatientToken(
+                TokenRefreshRequestDto.builder().refreshToken(linkResponse.getRefreshToken()).build()
+        );
+        assertEquals(draft.getPatientId(), refreshed.getPatientId());
+        assertEquals("P-Draft", refreshed.getAlias());
+    }
 }

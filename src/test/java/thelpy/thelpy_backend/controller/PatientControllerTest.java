@@ -136,4 +136,13 @@ class PatientControllerTest {
         // Verify patient is removed
         org.junit.jupiter.api.Assertions.assertFalse(patientRepository.existsById(patient.getId()));
     }
+
+    @Test
+    void shouldDeletePatientByTherapist() throws Exception {
+        mockMvc.perform(delete("/patients/" + patient.getId())
+                        .header("Authorization", "Bearer " + therapistToken))
+                .andExpect(status().isNoContent());
+
+        org.junit.jupiter.api.Assertions.assertFalse(patientRepository.existsById(patient.getId()));
+    }
 }

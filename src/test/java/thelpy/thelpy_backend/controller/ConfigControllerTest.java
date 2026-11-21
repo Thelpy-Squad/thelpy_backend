@@ -100,7 +100,8 @@ class ConfigControllerTest {
                         .header("Authorization", "Bearer " + patientToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(6)))
-                .andExpect(jsonPath("$[0].key", is("calm")));
+                .andExpect(jsonPath("$[0].key", is("calm")))
+                .andExpect(jsonPath("$[0].label", is("Spokój")));
 
         // 4. Tasks Config
         mockMvc.perform(get("/patient/config/tasks")

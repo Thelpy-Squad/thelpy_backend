@@ -9,9 +9,19 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Component
 public class ConfigMapper {
+
+    private String formatTherapistDisplayName(Therapist therapist) {
+        if (therapist == null) return null;
+        String joined = Stream.of(therapist.getTitle(), therapist.getName(), therapist.getSurname())
+                .filter(part -> part != null && !part.isBlank() && !"brak".equalsIgnoreCase(part.trim()))
+                .map(String::trim)
+                .collect(Collectors.joining(" "));
+        return joined.isBlank() ? therapist.getEmail() : joined;
+    }
 
     public MobilePatientConfigDto toMobilePatientConfigDto(
             PatientConfig config,
@@ -22,12 +32,7 @@ public class ConfigMapper {
             List<thelpy.thelpy_backend.dto.session.UpcomingSessionDto> sessions
     ) {
         if (config == null) return null;
-        String therapistName = null;
-        if (therapist != null) {
-            therapistName = therapist.getTitle() != null && !therapist.getTitle().isBlank()
-                    ? therapist.getTitle() + " " + therapist.getName() + " " + therapist.getSurname()
-                    : therapist.getName() + " " + therapist.getSurname();
-        }
+        String therapistName = formatTherapistDisplayName(therapist);
 
         List<WidgetConfigDto> widgets = List.of(
                 WidgetConfigDto.builder().type("MOMENTS").enabled(Boolean.TRUE.equals(config.getWidgetMoments())).build(),
@@ -70,12 +75,7 @@ public class ConfigMapper {
 
     public GeneralConfigDto toGeneralConfigDto(PatientConfig config, Patient patient, Therapist therapist) {
         if (config == null) return null;
-        String therapistName = null;
-        if (therapist != null) {
-            therapistName = therapist.getTitle() != null && !therapist.getTitle().isBlank()
-                    ? therapist.getTitle() + " " + therapist.getName() + " " + therapist.getSurname()
-                    : therapist.getName() + " " + therapist.getSurname();
-        }
+        String therapistName = formatTherapistDisplayName(therapist);
 
         return GeneralConfigDto.builder()
                 .patientId(config.getPatientId())
@@ -127,7 +127,7 @@ public class ConfigMapper {
         return PatientEmotionDto.builder()
                 .id(entity.getId())
                 .key(entity.getKey())
-                .name(entity.getName())
+                .label(entity.getName())
                 .valence(entity.getValence())
                 .sortOrder(entity.getSortOrder())
                 .build();
@@ -139,7 +139,7 @@ public class ConfigMapper {
                 .id(dto.getId())
                 .patientId(patientId)
                 .key(dto.getKey())
-                .name(dto.getName())
+                .name(dto.getLabel())
                 .valence(dto.getValence())
                 .sortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : 0)
                 .build();

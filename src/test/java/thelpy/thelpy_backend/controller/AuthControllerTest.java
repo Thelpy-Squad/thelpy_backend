@@ -138,6 +138,8 @@ class AuthControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken", notNullValue()))
                 .andExpect(jsonPath("$.refreshToken", notNullValue()))
-                .andExpect(jsonPath("$.refreshToken", not(equalTo(refreshToken))));
+                .andExpect(jsonPath("$.refreshToken", not(equalTo(refreshToken))))
+                .andExpect(jsonPath("$.patientId", notNullValue()))
+                .andExpect(jsonPath("$.alias", is("P-99")));
     }
 }

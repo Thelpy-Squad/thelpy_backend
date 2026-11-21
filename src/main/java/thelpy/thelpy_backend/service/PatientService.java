@@ -53,6 +53,7 @@ public class PatientService {
         }
 
         return patientRepository.findByTherapistId(therapistId).stream()
+                .filter(p -> !Boolean.TRUE.equals(p.getDraft()))
                 .map(patientMapper::toSummaryDto)
                 .collect(Collectors.toList());
     }
@@ -75,6 +76,7 @@ public class PatientService {
                 .therapistId(therapistId)
                 .alias("Nowy pacjent")
                 .status(PatientStatus.PENDING)
+                .draft(true)
                 .therapyStartDate(LocalDate.now())
                 .build();
 
@@ -96,10 +98,41 @@ public class PatientService {
             throw new ResourceNotFoundException("Therapist not found with id: " + therapistId);
         }
 
+        if (dto.getDraftId() != null) {
+            Patient existingDraft = patientRepository.findByIdAndTherapistId(dto.getDraftId(), therapistId).orElse(null);
+            if (existingDraft != null) {
+                existingDraft.setAlias(dto.getAlias());
+                existingDraft.setTherapyStartDate(
+                        dto.getTherapyStartDate() != null ? dto.getTherapyStartDate() : LocalDate.now()
+                );
+                existingDraft.setDraft(false);
+                if (existingDraft.getStatus() == null) {
+                    existingDraft.setStatus(PatientStatus.PENDING);
+                }
+                Patient saved = patientRepository.save(existingDraft);
+                initializeDefaultPatientConfiguration(saved.getId());
+
+                PairingCode pairingCode = pairingCodeRepository
+                        .findFirstByPatientIdAndUsedAtIsNullOrderByCreatedAtDesc(saved.getId())
+                        .orElse(null);
+                if (pairingCode == null && saved.getStatus() == PatientStatus.PENDING) {
+                    pairingCode = generatePairingCodeEntity(saved.getId());
+                }
+
+                return PatientDraftDto.builder()
+                        .patientId(saved.getId())
+                        .alias(saved.getAlias())
+                        .pairingCode(pairingCode != null ? pairingCode.getCode() : null)
+                        .pairingCodeExpiresAt(pairingCode != null ? pairingCode.getExpiresAt() : null)
+                        .build();
+            }
+        }
+
         Patient patient = Patient.builder()
                 .therapistId(therapistId)
                 .alias(dto.getAlias())
                 .status(PatientStatus.PENDING)
+                .draft(false)
                 .therapyStartDate(dto.getTherapyStartDate() != null ? dto.getTherapyStartDate() : LocalDate.now())
                 .build();
 
