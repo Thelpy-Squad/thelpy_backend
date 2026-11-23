@@ -1,10 +1,13 @@
 package thelpy.thelpy_backend.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import thelpy.thelpy_backend.dto.config.*;
 import thelpy.thelpy_backend.entity.*;
+import thelpy.thelpy_backend.events.PatientDomainEvent;
+import thelpy.thelpy_backend.events.PatientEventType;
 import thelpy.thelpy_backend.exception.ResourceNotFoundException;
 import thelpy.thelpy_backend.mapper.ConfigMapper;
 import thelpy.thelpy_backend.mapper.HelplineMapper;
@@ -33,6 +36,7 @@ public class ConfigService {
     private final TherapySessionRepository therapySessionRepository;
     private final HelplineMapper helplineMapper;
     private final SessionMapper sessionMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     // --- 1. General Config & Widgets (/config) ---
 
@@ -85,6 +89,7 @@ public class ConfigService {
 
         bumpVersion(config);
         PatientConfig saved = patientConfigRepository.save(config);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.CONFIG_UPDATED, saved.getVersion()));
         return configMapper.toGeneralConfigDto(saved, patient, therapist);
     }
 
@@ -115,7 +120,8 @@ public class ConfigService {
                 .collect(Collectors.toList());
 
         List<NoteSection> saved = noteSectionRepository.saveAll(entities);
-        bumpPatientVersion(patientId);
+        Integer version = bumpPatientVersion(patientId);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.CONFIG_UPDATED, version));
 
         return saved.stream()
                 .map(configMapper::toNoteSectionDto)
@@ -150,7 +156,8 @@ public class ConfigService {
                 .collect(Collectors.toList());
 
         List<PatientEmotion> saved = patientEmotionRepository.saveAll(entities);
-        bumpPatientVersion(patientId);
+        Integer version = bumpPatientVersion(patientId);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.CONFIG_UPDATED, version));
 
         return saved.stream()
                 .map(configMapper::toEmotionDto)
@@ -179,7 +186,8 @@ public class ConfigService {
         Task entity = configMapper.toTaskEntity(patientId, dto);
         Task saved = taskRepository.save(entity);
 
-        bumpPatientVersion(patientId);
+        Integer version = bumpPatientVersion(patientId);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.TASKS_UPDATED, version));
         return configMapper.toTaskDefinitionDto(saved);
     }
 
@@ -197,7 +205,8 @@ public class ConfigService {
         if (dto.getActive() != null) task.setActive(dto.getActive());
 
         Task saved = taskRepository.save(task);
-        bumpPatientVersion(task.getPatientId());
+        Integer version = bumpPatientVersion(task.getPatientId());
+        eventPublisher.publishEvent(new PatientDomainEvent(task.getPatientId(), PatientEventType.TASKS_UPDATED, version));
 
         return configMapper.toTaskDefinitionDto(saved);
     }
@@ -208,17 +217,18 @@ public class ConfigService {
 
         task.setActive(active);
         Task saved = taskRepository.save(task);
-        bumpPatientVersion(task.getPatientId());
+        Integer version = bumpPatientVersion(task.getPatientId());
+        eventPublisher.publishEvent(new PatientDomainEvent(task.getPatientId(), PatientEventType.TASKS_UPDATED, version));
 
         return configMapper.toTaskDefinitionDto(saved);
     }
 
     // --- Internal Version Bumping ---
 
-    private void bumpPatientVersion(UUID patientId) {
+    private Integer bumpPatientVersion(UUID patientId) {
         PatientConfig config = getPatientConfigEntity(patientId);
         bumpVersion(config);
-        patientConfigRepository.save(config);
+        return patientConfigRepository.save(config).getVersion();
     }
 
     private void bumpVersion(PatientConfig config) {

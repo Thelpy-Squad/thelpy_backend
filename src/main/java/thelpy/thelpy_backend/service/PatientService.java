@@ -1,6 +1,7 @@
 package thelpy.thelpy_backend.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import thelpy.thelpy_backend.dto.patient.CreatePatientDto;
@@ -10,6 +11,8 @@ import thelpy.thelpy_backend.dto.patient.PatientSummaryDto;
 import thelpy.thelpy_backend.entity.*;
 import thelpy.thelpy_backend.entity.enums.EmotionValence;
 import thelpy.thelpy_backend.entity.enums.PatientStatus;
+import thelpy.thelpy_backend.events.PatientDomainEvent;
+import thelpy.thelpy_backend.events.PatientEventType;
 import thelpy.thelpy_backend.exception.ResourceNotFoundException;
 import thelpy.thelpy_backend.exception.TherapyAlreadyEndedException;
 import thelpy.thelpy_backend.mapper.PatientMapper;
@@ -45,6 +48,7 @@ public class PatientService {
 
     private final PairingCodeGenerator pairingCodeGenerator;
     private final PatientMapper patientMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<PatientSummaryDto> getPatientsForTherapist(UUID therapistId) {
@@ -181,6 +185,7 @@ public class PatientService {
         therapySessionRepository.deleteByPatientId(patientId);
         therapySessionSeriesRepository.deleteByPatientId(patientId);
         patientRepository.deleteById(patientId);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.PATIENT_DELETED, null));
     }
 
     public void initializeDefaultPatientConfiguration(UUID patientId) {

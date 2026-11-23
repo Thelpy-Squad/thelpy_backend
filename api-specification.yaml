@@ -303,6 +303,24 @@ paths:
         '204':
           description: Konto zostało trwale usunięte.
 
+  /patient/events:
+    get:
+      tags: [Config - Mobile]
+      summary: Strumień zdarzeń na żywo (SSE) dla aplikacji pacjenta
+      description: |
+        Połączenie Server-Sent Events powiadamiające aplikację pacjenta o zmianach konfiguracji (`CONFIG_UPDATED`),
+        zadań (`TASKS_UPDATED`), wizyt (`SESSIONS_UPDATED`) oraz usunięciu konta (`PATIENT_DELETED`).
+        Przy otwarciu wysyła zdarzenie `CONNECTED` z bieżącą wersją konfiguracji.
+      responses:
+        '200':
+          description: Strumień zdarzeń SSE (`text/event-stream`).
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '401':
+          description: Token wygasł, jest nieprawidłowy lub pacjent został usunięty (`PATIENT_DELETED`).
+
   # ============================================================================
   # 3. MODULAR CONFIGURATION
   # ============================================================================

@@ -1,15 +1,20 @@
 package thelpy.thelpy_backend.service;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import thelpy.thelpy_backend.dto.session.*;
 import thelpy.thelpy_backend.entity.Patient;
+import thelpy.thelpy_backend.entity.PatientConfig;
 import thelpy.thelpy_backend.entity.TherapySession;
 import thelpy.thelpy_backend.entity.TherapySessionSeries;
 import thelpy.thelpy_backend.entity.enums.SessionStatus;
+import thelpy.thelpy_backend.events.PatientDomainEvent;
+import thelpy.thelpy_backend.events.PatientEventType;
 import thelpy.thelpy_backend.exception.ResourceNotFoundException;
 import thelpy.thelpy_backend.mapper.SessionMapper;
+import thelpy.thelpy_backend.repository.PatientConfigRepository;
 import thelpy.thelpy_backend.repository.PatientRepository;
 import thelpy.thelpy_backend.repository.TherapySessionRepository;
 import thelpy.thelpy_backend.repository.TherapySessionSeriesRepository;
@@ -28,7 +33,9 @@ public class SessionService {
     private final TherapySessionRepository therapySessionRepository;
     private final TherapySessionSeriesRepository therapySessionSeriesRepository;
     private final PatientRepository patientRepository;
+    private final PatientConfigRepository patientConfigRepository;
     private final SessionMapper sessionMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional(readOnly = true)
     public List<CalendarVisitDto> getVisitsForCalendar(UUID therapistId, LocalDate from, LocalDate to) {
@@ -77,6 +84,7 @@ public class SessionService {
                 .build();
 
         TherapySession saved = therapySessionRepository.save(session);
+        publishSessionsUpdated(dto.getPatientId());
         return sessionMapper.toCalendarVisitDto(saved, patient.getAlias());
     }
 
@@ -118,6 +126,7 @@ public class SessionService {
         }
 
         List<TherapySession> savedSessions = therapySessionRepository.saveAll(sessions);
+        publishSessionsUpdated(dto.getPatientId());
 
         return savedSessions.stream()
                 .map(s -> sessionMapper.toCalendarVisitDto(s, patient.getAlias()))
@@ -133,6 +142,7 @@ public class SessionService {
         if (dto.getStatus() != null) session.setStatus(dto.getStatus());
 
         TherapySession saved = therapySessionRepository.save(session);
+        publishSessionsUpdated(saved.getPatientId());
         String alias = patientRepository.findById(saved.getPatientId()).map(Patient::getAlias).orElse(null);
         return sessionMapper.toCalendarVisitDto(saved, alias);
     }
@@ -143,15 +153,24 @@ public class SessionService {
 
         session.setStatus(SessionStatus.CANCELLED);
         TherapySession saved = therapySessionRepository.save(session);
+        publishSessionsUpdated(saved.getPatientId());
         String alias = patientRepository.findById(saved.getPatientId()).map(Patient::getAlias).orElse(null);
         return sessionMapper.toCalendarVisitDto(saved, alias);
     }
 
     public void deleteSeries(UUID seriesId) {
-        if (!therapySessionSeriesRepository.existsById(seriesId)) {
-            throw new ResourceNotFoundException("Therapy session series not found with id: " + seriesId);
-        }
+        TherapySessionSeries series = therapySessionSeriesRepository.findById(seriesId)
+                .orElseThrow(() -> new ResourceNotFoundException("Therapy session series not found with id: " + seriesId));
+        UUID patientId = series.getPatientId();
         therapySessionRepository.deleteBySeriesId(seriesId);
         therapySessionSeriesRepository.deleteById(seriesId);
+        publishSessionsUpdated(patientId);
+    }
+
+    private void publishSessionsUpdated(UUID patientId) {
+        Integer configVersion = patientConfigRepository.findByPatientId(patientId)
+                .map(PatientConfig::getVersion)
+                .orElse(null);
+        eventPublisher.publishEvent(new PatientDomainEvent(patientId, PatientEventType.SESSIONS_UPDATED, configVersion));
     }
 }

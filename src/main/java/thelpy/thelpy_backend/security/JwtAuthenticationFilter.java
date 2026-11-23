@@ -6,12 +6,14 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import thelpy.thelpy_backend.repository.PatientRepository;
 import thelpy.thelpy_backend.service.helper.JwtTokenService;
 
 import java.io.IOException;
@@ -23,6 +25,7 @@ import java.util.UUID;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtTokenService jwtTokenService;
+    private final PatientRepository patientRepository;
 
     @Override
     protected void doFilterInternal(
@@ -37,6 +40,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             try {
                 UUID subjectId = jwtTokenService.extractSubjectId(token);
                 String role = jwtTokenService.extractRole(token);
+
+                if (subjectId != null && "PATIENT".equalsIgnoreCase(role) && !patientRepository.existsById(subjectId)) {
+                    SecurityContextHolder.clearContext();
+                    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                    response.getWriter().write("""
+                            {
+                              "type": "about:blank",
+                              "title": "Unauthorized",
+                              "status": 401,
+                              "detail": "Patient account no longer exists.",
+                              "code": "PATIENT_DELETED"
+                            }
+                            """);
+                    return;
+                }
 
                 if (subjectId != null && role != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                     UserPrincipal principal = UserPrincipal.builder()

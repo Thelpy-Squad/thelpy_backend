@@ -2,6 +2,7 @@ package thelpy.thelpy_backend.config;
 
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -18,6 +19,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import thelpy.thelpy_backend.security.JwtAuthenticationFilter;
 
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -26,6 +28,12 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @Value("${app.cors.allowed-origins:http://localhost:3000,http://127.0.0.1:3000,http://localhost:*}")
+    private String allowedOrigins;
+
+    @Value("${spring.h2.console.enabled:false}")
+    private boolean h2ConsoleEnabled;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -54,20 +62,23 @@ public class SecurityConfig {
                         """);
                 })
             )
-            .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/h2-console/**").permitAll()
-                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                // Public auth endpoints
-                .requestMatchers("/auth/login", "/auth/google").permitAll()
-                .requestMatchers("/patient/link", "/patient/token/refresh").permitAll()
-                .requestMatchers(HttpMethod.GET, "/helplines").permitAll()
-                // Patient endpoints (Mobile)
-                .requestMatchers("/patient/**").hasRole("PATIENT")
-                // Therapist endpoints (Web)
-                .requestMatchers("/patients/**", "/visits/**", "/auth/me", "/auth/logout").hasRole("THERAPIST")
-                // Any other request must be authenticated
-                .anyRequest().authenticated()
-            )
+            .authorizeHttpRequests(auth -> {
+                if (h2ConsoleEnabled) {
+                    auth.requestMatchers("/h2-console/**").permitAll();
+                }
+                auth
+                    .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                    // Public auth endpoints
+                    .requestMatchers("/auth/login", "/auth/google").permitAll()
+                    .requestMatchers("/patient/link", "/patient/token/refresh").permitAll()
+                    .requestMatchers(HttpMethod.GET, "/helplines").permitAll()
+                    // Patient endpoints (Mobile)
+                    .requestMatchers("/patient/**").hasRole("PATIENT")
+                    // Therapist endpoints (Web)
+                    .requestMatchers("/patients/**", "/visits/**", "/auth/me", "/auth/logout").hasRole("THERAPIST")
+                    // Any other request must be authenticated
+                    .anyRequest().authenticated();
+            })
             .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
@@ -75,8 +86,13 @@ public class SecurityConfig {
 
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
+        List<String> originPatterns = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOriginPatterns(List.of("http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:*"));
+        config.setAllowedOriginPatterns(originPatterns);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
